@@ -9,6 +9,23 @@ const RAD = Math.PI / 180;
 // Timed Shot intervals (s) offered by DJI Fly.
 export const TIMER_INTERVALS = [2, 3, 5, 7, 10, 15, 20, 30, 60];
 
+// Longest gap (m) between waypoints along a timer-mode flight line.
+// DJI Fly on the consumer drones ignores the "straight line" and "stop at point" settings and flies a smooth curve
+// through every waypoint. With only the two ends of each line, that curve bows the whole line into an S between
+// the U-turns. A point one photo in from each end keeps the bend inside the turn, and points along the line keep
+// the long middle stretch pinned straight.
+export const TIMER_MAX_GAP = 150;
+
+// Which points of one straight run (indices into the run) to keep in timer mode.
+function timerKeep(run, photoSpacing) {
+  const n = run.length;
+  if (n <= 4) return run.map((_, i) => i);
+  const keep = new Set([0, 1, n - 2, n - 1]);
+  const every = Math.max(1, Math.floor(TIMER_MAX_GAP / Math.max(photoSpacing, 1e-6)));
+  for (let i = 1 + every; i < n - 2; i += every) keep.add(i);
+  return [...keep].sort((a, b) => a - b);
+}
+
 // ---------- Offsetting ----------
 
 // Offset vector at a vertex joining edges with left normals n1, n2; the miter length is clamped.
@@ -145,7 +162,16 @@ export function planGrid(polygon, opts) {
     const need = Math.max(2, metrics.photoSpacing / speed);
     interval = TIMER_INTERVALS.find(s => s >= need) ?? TIMER_INTERVALS.at(-1);
     flySpeed = Math.max(1, Math.floor(metrics.photoSpacing / interval * 10) / 10);
-    pts = pts.filter((p, i) => p.transit || pts[i - 1]?.seg !== p.seg || pts[i + 1]?.seg !== p.seg);
+    const kept = [];
+    for (let i = 0; i < pts.length;) {
+      if (pts[i].transit) { kept.push(pts[i++]); continue; }
+      let j = i;
+      while (j + 1 < pts.length && !pts[j + 1].transit && pts[j + 1].seg === pts[i].seg) j++;
+      const run = pts.slice(i, j + 1);
+      for (const k of timerKeep(run, metrics.photoSpacing)) kept.push(run[k]);
+      i = j + 1;
+    }
+    pts = kept;
   }
 
   // Line ends and detours are corners: the drone stops there instead of rounding the turn.
