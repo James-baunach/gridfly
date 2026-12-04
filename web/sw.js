@@ -9,7 +9,7 @@
  * - Everything else (the USB helper's /api/, weather and other services) goes straight to the network;
  *   the app keeps its own offline copies of that data in IndexedDB.
  */
-const VERSION = '2026-12-04.1';
+const VERSION = '2026-12-04.2';
 const SHELL_CACHE = 'gridfly-shell-' + VERSION;
 const TILES_SAVED = 'gridfly-tiles-saved';
 const TILES_SEEN = 'gridfly-tiles-seen';
@@ -59,6 +59,8 @@ const SHELL = [
   'js/ui-project.js',
   'js/ui-sitecheck.js',
   'js/ui-wizard.js',
+  'js/ui-perimeter.js',
+  'js/track.js',
   'js/units.js',
   'js/wpml.js',
   'js/zones.js',
@@ -86,7 +88,22 @@ const TILE_LAYERS = [
     url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
     type: 'image/png',
   },
+  {
+    // KY LiDAR hillshade: tiles asked for by their web-mercator box (see tileBbox in js/offline.js).
+    re: /^https:\/\/kyraster\.ky\.gov\/arcgis\/rest\/services\/ElevationServices\/Ky_DEM_KYAPED_2FT_Phase2_Hillshade_WGS84WM\/ImageServer\/exportImage\?bbox=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)&/,
+    parse: m => {
+      const size = +m[3] - +m[1], z = Math.round(Math.log2(2 * HALF / size)), s = 2 * HALF / 2 ** z;
+      return { z, x: Math.round((+m[1] + HALF) / s), y: Math.round((HALF - +m[4]) / s) };
+    },
+    url: (z, x, y) => {
+      const s = 2 * HALF / 2 ** z, x0 = -HALF + x * s, y1 = HALF - y * s;
+      const bbox = [x0, y1 - s, x0 + s, y1].map(v => v.toFixed(2)).join(',');
+      return `https://kyraster.ky.gov/arcgis/rest/services/ElevationServices/Ky_DEM_KYAPED_2FT_Phase2_Hillshade_WGS84WM/ImageServer/exportImage?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image`;
+    },
+    type: 'image/png',
+  },
 ];
+const HALF = 20037508.342789244;
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
 

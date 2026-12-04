@@ -14,6 +14,31 @@ export const TILE_LAYERS = {
     attribution: '© OpenStreetMap contributors',
     avgBytes: 12000,
   },
+  // KyFromAbove 2 ft LiDAR hillshade. A dynamic image service (no cached tiles), so each 256 px web-mercator tile
+  // is asked for by its box; tileUrl fills in {bbox}. Kentucky only (outside it the tiles are transparent).
+  kyHillshade: {
+    name: 'KY LiDAR hillshade',
+    url: 'https://kyraster.ky.gov/arcgis/rest/services/ElevationServices/Ky_DEM_KYAPED_2FT_Phase2_Hillshade_WGS84WM/ImageServer/exportImage?bbox={bbox}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image',
+    attribution: 'Hillshade: KyFromAbove',
+    avgBytes: 40000,
+    minZoom: 12,
+    box: { s: 36.49, n: 39.16, w: -89.58, e: -81.95 },
+  },
+};
+
+const HALF = 20037508.342789244; // half the web-mercator world width, metres
+
+/** Web-mercator box "xmin,ymin,xmax,ymax" of tile (z, x, y), rounded to cm so the URL is always the same. */
+export function tileBbox({ z, x, y }) {
+  const size = 2 * HALF / 2 ** z;
+  const x0 = -HALF + x * size, y1 = HALF - y * size;
+  return [x0, y1 - size, x0 + size, y1].map(v => v.toFixed(2)).join(',');
+}
+
+/** True if the bounds {s, w, n, e} overlap the layer's coverage box (or the layer covers the world). */
+export const layerCovers = (key, b) => {
+  const box = TILE_LAYERS[key].box;
+  return !box || !(b.n < box.s || b.s > box.n || b.e < box.w || b.w > box.e);
 };
 
 export const MAX_NATIVE_ZOOM = 19;
@@ -30,7 +55,7 @@ export function lat2y(lat, z) {
   return clamp(Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z), 0, 2 ** z - 1);
 }
 
-export const tileUrl = (tpl, { z, x, y }) => tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+export const tileUrl = (tpl, { z, x, y }) => tpl.replace('{bbox}', () => tileBbox({ z, x, y })).replace('{z}', z).replace('{x}', x).replace('{y}', y);
 
 /** Bounds {s, w, n, e} of a list of {lat, lon} points, or null. */
 export function boundsOf(points) {
