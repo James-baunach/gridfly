@@ -1,7 +1,7 @@
 // Offline use: service worker registration and updates, the online / offline badge, installing the app,
 // and the Offline panel that saves an area (map tiles, ground heights, site check) for use with no signal.
 
-import { TILE_LAYERS, TILE_HARD_CAP, MAX_NATIVE_ZOOM, boundsOf, bufferBounds, downloadPlan, countTiles, tilesOf, tileUrl, chooseMaxZoom, metresPerPixel, planHasTile, fmtBytes } from './offline.js';
+import { TILE_LAYERS, TILE_HARD_CAP, MAX_NATIVE_ZOOM, layerCovers, boundsOf, bufferBounds, downloadPlan, countTiles, tilesOf, tileUrl, chooseMaxZoom, metresPerPixel, planHasTile, fmtBytes } from './offline.js';
 import { prefetchArea, storedFraction, SOURCES } from './terrain.js';
 import * as store from './store.js';
 import { haversine, centroid } from './geo.js';
@@ -121,17 +121,21 @@ function renderPlanner() {
   const zoomedOut = !t.hasArea && t.zoom < 11;
   $('offAreaInfo').innerHTML = tooBig || zoomedOut
     ? `<p class="bad-note">${t.hasArea ? 'Your area is too large to save in one go. Save it in parts: zoom in on one part at a time, clear the area, and save what is on screen.' : 'Zoom in on the place you are going (or draw your area) first; the whole map on screen is too large to save.'}</p>`
-    : `<p class="small">Saves <b>${t.what}</b>${t.hasArea ? ' plus a margin around it' : ''}: satellite imagery, a wider overview for finding your way, ground heights${t.hasArea ? ', and the weather forecast, obstacles and airspace' : ''}.</p>`;
+    : `<p class="small">Saves <b>${t.what}</b>${t.hasArea ? ' plus a margin around it' : ''}: satellite imagery${extraLayers(t.bounds).length ? ' and the Kentucky LiDAR hillshade' : ''}, a wider overview for finding your way, ground heights${t.hasArea ? ', and the weather forecast, obstacles and airspace' : ''}.</p>`;
   $('btnOffSave').disabled = tooBig || zoomedOut || !!job;
   if (!$('offName').value) $('offName').value = defaultName();
 }
 
 // ---------- Saving ----------
 
-async function saveTiles(parts, onProgress, isCancelled) {
+// The Kentucky LiDAR hillshade is saved too where the area is in Kentucky, from zoom 13 (no use further out).
+const extraParts = (key, parts) => parts.filter(p => p.zMax >= 13).map(p => ({ ...p, zMin: Math.max(13, p.zMin, TILE_LAYERS[key].minZoom || 0) }));
+const extraLayers = bounds => Object.keys(TILE_LAYERS).filter(k => TILE_LAYERS[k].box && layerCovers(k, bounds));
+
+async function saveTiles(parts, onProgress, isCancelled, layer = LAYER) {
   const saved = await caches.open(TILES_SAVED);
   const seen = await caches.open(TILES_SEEN);
-  const tpl = TILE_LAYERS[LAYER].url;
+  const tpl = TILE_LAYERS[layer].url;
   const iter = tilesOf(parts);
   const total = countTiles(parts);
   let done = 0, bytes = 0, failed = 0;
@@ -183,6 +187,17 @@ async function saveArea() {
     if (cancelled()) throw new Error('cancelled');
     if (tiles.failed) notes.push(`${tiles.failed} map tile${tiles.failed > 1 ? 's' : ''} could not be saved.`);
 
+    const extras = [];
+    for (const key of extraLayers(t.bounds)) {
+      const xp = extraParts(key, parts), label = TILE_LAYERS[key].name;
+      msg.textContent = `Saving ${label}…`;
+      const r = await saveTiles(xp, (n, total) => { msg.textContent = `Saving ${label}… ${n} of ${total}`; }, cancelled, key);
+      if (cancelled()) throw new Error('cancelled');
+      if (r.failed) notes.push(`${label}: ${r.failed} tile${r.failed > 1 ? 's' : ''} could not be saved.`);
+      tiles.bytes += r.bytes;
+      extras.push({ layer: key, parts: xp, tiles: r.total - r.failed });
+    }
+
     msg.textContent = 'Saving ground heights…';
     let elevOk = false, elevSource = null;
     try {
@@ -200,9 +215,9 @@ async function saveArea() {
     }
     bar.value = 1;
 
-    const area = { id: Date.now().toString(36), name, created: Date.now(), bounds: t.bounds, maxZoom, parts, layer: LAYER, tiles: tiles.total - tiles.failed, bytes: tiles.bytes, elevOk, elevSource, siteOk };
+    const area = { id: Date.now().toString(36), name, created: Date.now(), bounds: t.bounds, maxZoom, parts, layer: LAYER, tiles: tiles.total - tiles.failed, bytes: tiles.bytes, elevOk, elevSource, siteOk, extras };
     await store.set('areas', area.id, area);
-    msg.innerHTML = `<b>Saved “${esc(name)}”</b>: ${area.tiles} tiles (${fmtBytes(tiles.bytes)})${elevOk ? `, ground heights (${SOURCES[elevSource].short})` : ''}${siteOk ? ', site check' : ''}.` +
+    msg.innerHTML = `<b>Saved “${esc(name)}”</b>: ${area.tiles} tiles (${fmtBytes(tiles.bytes)})${extras.length ? ', ' + extras.map(x => TILE_LAYERS[x.layer].name).join(', ') : ''}${elevOk ? `, ground heights (${SOURCES[elevSource].short})` : ''}${siteOk ? ', site check' : ''}.` +
       (notes.length ? `<br>${notes.map(esc).join('<br>')}` : '');
     toast(`Saved “${name}” for offline use.`);
   } catch (e) {
@@ -229,6 +244,12 @@ async function deleteArea(id) {
   for (const t of tilesOf(area.parts)) {
     if (!others.some(o => planHasTile(o.parts, t))) await cache.delete(tileUrl(tpl, t));
   }
+  for (const x of area.extras || []) {
+    const keep = areas.flatMap(a => a.id !== id ? (a.extras || []).filter(e => e.layer === x.layer) : []);
+    for (const t of tilesOf(x.parts)) {
+      if (!keep.some(o => planHasTile(o.parts, t))) await cache.delete(tileUrl(TILE_LAYERS[x.layer].url, t));
+    }
+  }
   await store.del('areas', id);
   toast('Saved area deleted.');
   renderList();
@@ -241,7 +262,7 @@ async function renderList() {
   if (!areas.length) { box.innerHTML = '<p class="muted small">Nothing saved yet.</p>'; return; }
   const ground = await Promise.all(areas.map(a => storedFraction(bufferBounds(a.bounds, 300)).catch(() => 0)));
   box.innerHTML = areas.map((a, i) => `<div class="saved-area">
-      <div class="name"><b>${esc(a.name)}</b><br><span class="small muted">${new Date(a.created).toLocaleDateString()} · ${a.tiles} tiles, ${fmtBytes(a.bytes)}${ground[i] > 0.98 ? (a.elevSource === 'ky' ? ' · Kentucky LiDAR' : ' · ground heights') : ''}${a.siteOk ? ' · site check' : ''}</span></div>
+      <div class="name"><b>${esc(a.name)}</b><br><span class="small muted">${new Date(a.created).toLocaleDateString()} · ${a.tiles} tiles, ${fmtBytes(a.bytes)}${ground[i] > 0.98 ? (a.elevSource === 'ky' ? ' · Kentucky LiDAR' : ' · ground heights') : ''}${(a.extras || []).map(x => ' · ' + TILE_LAYERS[x.layer].name).join('')}${a.siteOk ? ' · site check' : ''}</span></div>
       <button data-go="${a.id}">Show</button><button data-del="${a.id}" class="link">Delete</button>
     </div>`).join('');
   box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {

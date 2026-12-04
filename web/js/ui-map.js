@@ -5,7 +5,7 @@ import { haversine, convexHull, centroid } from './geo.js';
 import { circlePolygon, rectPolygon } from './presets.js';
 import { $, state, on, emit, toast, ll, setLen, esc, areaList } from './state.js';
 import { computeMissions, pushUndo, settings } from './plan.js';
-import { TILE_LAYERS, MAX_NATIVE_ZOOM } from './offline.js';
+import { TILE_LAYERS, MAX_NATIVE_ZOOM, tileUrl } from './offline.js';
 import * as store from './store.js';
 
 // Bigger handles for fingers on phones and tablets.
@@ -17,7 +17,14 @@ L.control.zoom({ position: 'bottomright' }).addTo(map);
 const tileOpts = t => ({ maxZoom: 21, maxNativeZoom: MAX_NATIVE_ZOOM, attribution: t.attribution, crossOrigin: true });
 const satellite = L.tileLayer(TILE_LAYERS.satellite.url, tileOpts(TILE_LAYERS.satellite)).addTo(map);
 const streets = L.tileLayer(TILE_LAYERS.streets.url, tileOpts(TILE_LAYERS.streets));
-L.control.layers({ Satellite: satellite, Streets: streets }).addTo(map);
+// Kentucky LiDAR hillshade, drawn over the satellite or street map. Its tiles are asked for by box (see offline.js).
+const BoxTiles = L.TileLayer.extend({ getTileUrl(c) { return tileUrl(this._url, { z: this._getZoomForUrl(), x: c.x, y: c.y }); } });
+const ky = TILE_LAYERS.kyHillshade;
+export const hillshade = new BoxTiles(ky.url, {
+  ...tileOpts(ky), minZoom: ky.minZoom, maxNativeZoom: 18, opacity: 0.6, zIndex: 5,
+  bounds: L.latLngBounds([ky.box.s, ky.box.w], [ky.box.n, ky.box.e]),
+});
+L.control.layers({ Satellite: satellite, Streets: streets }, { [ky.name]: hillshade }).addTo(map);
 L.control.scale({ imperial: true }).addTo(map);
 state.mapCenter = () => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; };
 

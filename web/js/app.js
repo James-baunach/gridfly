@@ -20,6 +20,7 @@ import { initHelp, toggleHelp } from './ui-help.js';
 import { initOffline, toggle as toggleOffline } from './ui-offline.js';
 import { initShell } from './ui-shell.js';
 import { initMapMake } from './ui-mapmake.js';
+import { initPerimeter, toggle as togglePerimeter, openPerimeterFiles } from './ui-perimeter.js';
 
 const { settings, pushUndo, undo, redo, loadFile, saveSettings, SETTING_IDS } = plan;
 
@@ -274,6 +275,7 @@ function bind() {
       if (!$('help').hidden) toggleHelp(false);
       else if (!$('offline').hidden) toggleOffline(false);
       else if (!$('projects').hidden) toggleProjects(false);
+      else if (!$('perimeter').hidden) togglePerimeter(false);
       else if (state.mode) setMode(null);
       else select(-1);
     } else if (e.key === '?' && !typing) toggleHelp();
@@ -300,12 +302,13 @@ function bind() {
 
 // Missions, projects or photos, dropped or opened.
 function openFiles(files) {
+  if (files.some(f => /\.(srt|txt|gpx|csv)$/i.test(f.name))) return openPerimeterFiles(files);
   const first = files.find(f => /\.(kmz|kml)$/i.test(f.name));
   const proj = files.find(f => /\.json$/i.test(f.name));
   if (first) loadFile(first);
   else if (proj) openProjectFile(proj);
   else if (files.some(f => /\.jpe?g$/i.test(f.name))) { emit('goStep', 7); runPhotoCheck(files); }
-  else if (files.length) toast('GridFly can open .kmz, .kml, .gridfly.json and JPEG photos.');
+  else if (files.length) toast('GridFly can open .kmz, .kml, .gridfly.json, JPEG photos, and flight tracks (.srt, .gpx, .csv) in the fire tool.');
 }
 
 // ---------- Start ----------
@@ -325,6 +328,7 @@ initWizard();
 initSiteCheck();
 initPhotoCheck();
 initMapMake();
+initPerimeter();
 initProject();
 initInstall();
 initOffline();

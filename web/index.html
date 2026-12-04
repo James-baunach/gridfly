@@ -240,6 +240,7 @@
         <button id="expGeo" title="For GIS programs">GeoJSON</button>
         <p class="menu-h">In the field</p>
         <button id="btnOffline" title="Save areas for use with no signal, install the app">Offline and install…</button>
+        <button id="btnPerimeter" title="Turn drone flights along a fire into a fire line or perimeter KML">Fire line and perimeter…</button>
         <button id="btnSun" role="switch" aria-checked="false" title="High contrast and bigger controls for bright sunlight">Sunlight mode</button>
         <p class="menu-h">View</p>
         <div class="menu-row"><span>Settings</span>
@@ -595,6 +596,36 @@
     <div id="offList"></div>
     <p id="offStorage" class="small muted"></p>
     <p class="small muted">With no signal you can still draw areas, plan, follow the ground (where heights were saved), check photos and export missions. Place search and fresh weather need a connection. Your current project is always kept on this device.</p>
+  </div>
+</div>
+
+<div id="perimeter" class="overlay dock" hidden>
+  <div class="dialog wide" role="dialog" aria-label="Fire line and perimeter">
+    <div class="row between"><h2>Fire line and perimeter</h2><button id="btnPerimeterClose" class="link">Close</button></div>
+    <p class="small">Open the flights you flew along the fire. GridFly trims the trip out and back, draws the edge you flew, and makes a KML to share. Works with no signal.</p>
+    <div class="row"><button id="btnPerOpen" class="primary">Open flights…</button><span id="perStatus" class="small muted"></span></div>
+    <input id="perFiles" type="file" multiple hidden accept=".kml,.kmz,.csv,.gpx,.srt,.txt,.jpg,.jpeg,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,text/csv,application/gpx+xml,text/plain,image/jpeg">
+    <div id="perMsg"></div>
+    <div id="perResult"></div>
+    <details id="perWhere">
+      <summary>Where are my files?</summary>
+      <h3>DJI flight logs (.txt): convert them at PhantomHelp</h3>
+      <p class="small">DJI encrypts its flight logs and only DJI's server can unlock them, so this step needs signal. Open <a id="perPhantom" target="_blank" rel="noopener">PhantomHelp's DJI Flight Log Viewer</a>, upload the log (it asks for a free sign-in the first time), then tap <b>Download KML</b> (or Download CSV) under the map. Open that file here. You can open the KMLs of several flights at once.</p>
+      <h3>iPad or iPhone (DJI Fly)</h3>
+      <ol class="small tight">
+        <li>Open the <b>Files</b> app, tap <b>Browse</b>, then <b>On My iPad</b> (or On My iPhone), <b>DJI Fly</b>, <b>FlightRecords</b>. Logs are named <i>DJIFlightRecord_date_[time].txt</i>: the newest is your last flight.</li>
+        <li>Upload it at PhantomHelp from Safari (tap <b>Choose File</b>, then Browse and the same folder).</li>
+        <li>The KML you download lands in <b>Files</b>, <b>Downloads</b>. In GridFly tap <b>Open flights</b> and pick it there.</li>
+        <li>No DJI Fly folder in Files? Copy the logs with a computer: on a Mac, Finder, your iPad, <b>Files</b>, <b>DJI Fly</b>; on Windows, the Apple Devices app (or iTunes), <b>File Sharing</b>, <b>DJI Fly</b>. Take <b>FlightRecords</b>, not Logs.</li>
+      </ol>
+      <h3>Android phone, DJI RC or RC 2</h3>
+      <p class="small">Logs are in <b>Android/data/dji.go.v5/files/FlightRecord</b>. Android 11 and later hide that folder from the phone's own file manager, so connect the phone or controller to a computer with a USB cable, choose <b>File transfer</b> on its screen, and copy the files from there.</p>
+      <h3>With no signal at all</h3>
+      <p class="small">If you recorded video, turn on <b>Video Subtitles</b> in DJI Fly's camera settings beforehand: each video then gets an <b>.SRT</b> file with the drone's position, next to it in the DCIM folder of the drone's microSD card. Photos with GPS work too. Read the card with a USB-C card reader in the Files app and open all the .SRT files or photos from one flight at once. Videos saved to the Photos app have no .SRT.</p>
+      <h3>Maps with no signal</h3>
+      <p class="small">Before you go, open Menu, <b>Offline and install</b>, and save the area: it keeps the satellite imagery and, in Kentucky, the LiDAR hillshade.</p>
+    </details>
+    <p class="small muted">The lines follow where the drone flew, not a ground survey. Edges joined across gaps are marked "not flown" in the KML.</p>
   </div>
 </div>
 

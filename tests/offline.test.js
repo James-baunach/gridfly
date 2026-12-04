@@ -85,3 +85,21 @@ test('manifest is valid and its icons exist', () => {
   assert.ok(m.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
   for (const i of m.icons) assert.ok(statSync(join(WEB, i.src)).size > 0, i.src);
 });
+
+test('Kentucky hillshade tiles are asked for by box, and the service worker maps the box back to the tile', async () => {
+  const { tileBbox, layerCovers } = await import('../web/js/offline.js');
+  assert.equal(tileBbox({ z: 0, x: 0, y: 0 }), '-20037508.34,-20037508.34,20037508.34,20037508.34');
+  const t = { z: 15, x: 8696, y: 12690 };
+  const url = tileUrl(TILE_LAYERS.kyHillshade.url, t);
+  assert.ok(url.startsWith('https://kyraster.ky.gov/') && url.includes(`bbox=${tileBbox(t)}&`));
+  const sw = readFileSync(join(WEB, 'sw.js'), 'utf8');
+  const code = sw.match(/const TILE_LAYERS = \[[\s\S]*?\n\];\nconst HALF = [\d.]+;/)[0];
+  const layers = new Function(code + '\nreturn TILE_LAYERS;')();
+  const ky = layers.find(l => l.re.test(url));
+  assert.ok(ky, 'sw.js knows the hillshade URL');
+  assert.deepEqual(ky.parse(url.match(ky.re)), t);
+  assert.equal(ky.url(t.z, t.x, t.y), url);
+  assert.equal(layerCovers('kyHillshade', { s: 37, n: 37.1, w: -85, e: -84.9 }), true);
+  assert.equal(layerCovers('kyHillshade', { s: 45, n: 45.1, w: -85, e: -84.9 }), false);
+  assert.equal(layerCovers('satellite', { s: 45, n: 45.1, w: -85, e: -84.9 }), true);
+});
