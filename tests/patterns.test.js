@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bufferPolygon, planGrid, planOblique, planOrbit, planCorridor, TIMER_INTERVALS } from '../web/js/patterns.js';
+import { bufferPolygon, planGrid, planOblique, planOrbit, planCorridor, TIMER_INTERVALS, TIMER_MAX_GAP } from '../web/js/patterns.js';
 import { polygonAreaM2, makeProjection, haversine } from '../web/js/geo.js';
 import { CAMERAS } from '../web/js/grid.js';
 
@@ -38,7 +38,9 @@ test('planGrid waypoint mode photographs every point', () => {
 
 test('planGrid timer mode keeps line ends and picks a valid interval', () => {
   const r = planGrid(rect(300, 200), { ...base, captureMode: 'timer' });
-  assert.equal(r.waypoints.length, r.lines * 2);
+  const corners = r.waypoints.filter(w => w.corner).length;
+  assert.equal(corners, r.lines * 2);
+  assert.ok(r.waypoints.length < planGrid(rect(300, 200), base).waypoints.length);
   assert.ok(r.waypoints.every(w => !w.photo && w.speed === r.speed));
   assert.ok(TIMER_INTERVALS.includes(r.interval));
   const ps = r.metrics.photoSpacing;
@@ -61,7 +63,22 @@ test('planGrid timer mode keeps both ends of each run on concave shapes', () => 
   const U = [[0, 0], [300, 0], [300, 200], [200, 200], [200, 60], [100, 60], [100, 200], [0, 200]].map(([x, y]) => proj.toLL(x, y));
   const wp = planGrid(U, { ...base, angle: 90 }).waypoints.length;
   const r = planGrid(U, { ...base, angle: 90, captureMode: 'timer' });
-  assert.ok(r.waypoints.length > r.lines * 2 && r.waypoints.length % 2 === 0 && r.waypoints.length < wp);
+  assert.ok(r.waypoints.filter(w => w.corner).length > r.lines * 2 && r.waypoints.length < wp);
+});
+
+test('planGrid timer mode pins long lines so DJI Fly curves cannot bow them', () => {
+  const full = planGrid(rect(1200, 300), base).waypoints;
+  const r = planGrid(rect(1200, 300), { ...base, captureMode: 'timer' });
+  const ps = r.metrics.photoSpacing;
+  const wps = r.waypoints;
+  assert.ok(wps.length < full.length / 2, `${wps.length} vs ${full.length}`);
+  for (let i = 0; i + 1 < wps.length; i++) {
+    if (wps[i].corner && wps[i + 1].corner) continue; // the hop between lines
+    const d = haversine(wps[i], wps[i + 1]);
+    assert.ok(d <= Math.max(TIMER_MAX_GAP, ps) + 1, `gap ${d.toFixed(1)} m at ${i}`);
+    // the point next to each line end is one photo in, so the curve through the turn stays short
+    if (wps[i].corner || wps[i + 1].corner) assert.ok(d <= ps + 1, `end gap ${d.toFixed(1)} m at ${i}`);
+  }
 });
 
 test('crosshatch roughly doubles the lines', () => {
