@@ -108,15 +108,13 @@ button.icon:disabled { opacity: .3; }
 /* The one menu */
 #mainMenu { margin: 0; }
 #mainMenu summary::after { content: none; }
-#mainMenu .menubody { left: auto; right: -4px; top: calc(100% + 10px); width: 250px; max-height: calc(100dvh - 90px); overflow-y: auto; gap: 2px; padding: 8px; border-radius: 14px; }
+#mainMenu .menubody { left: auto; right: -4px; top: calc(100% + 10px); width: 280px; max-height: calc(100dvh - 90px); overflow-y: auto; gap: 2px; padding: 8px; border-radius: 14px; }
 #mainMenu .menubody button { border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; }
 #mainMenu .menubody button:hover { background: var(--card); }
 .menu-h { margin: 8px 10px 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .menu-h:first-child { margin-top: 2px; }
 .menu-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 10px; }
 #mainMenu .menu-row .seg2 button { padding: 4px 12px; border-radius: 0; }
-#btnSun[aria-checked=true]::after { content: "On"; float: right; font-size: 12px; font-weight: 700; color: var(--accent); }
-#btnSun[aria-checked=false]::after { content: "Off"; float: right; font-size: 12px; color: var(--muted); }
 
 /* The panel: floating card (wide screens) or bottom sheet (phones) */
 #panel {
@@ -453,3 +451,43 @@ input[type=checkbox] { accent-color: var(--accent); }
 .per-flight label.check { margin: 0; }
 .per-flight input[type=range] { display: block; width: 100%; }
 #perimeter h3 { margin: 10px 0 4px; font-size: 13px; }
+
+/* Compact menu: a 2x2 file grid, export chips, one settings row, small help links */
+.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.menu-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 6px 4px; }
+#mainMenu .menubody .menu-chips button { border: 1px solid var(--line); padding: 5px 10px; border-radius: 999px; font-size: 13px; }
+#mainMenu .menubody hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+#mainMenu .menu-row { gap: 6px; padding: 4px 6px; }
+#mainMenu .menubody .sun-btn { padding: 4px 6px; }
+#mainMenu .menubody .sun-btn[aria-checked="true"] { background: var(--text); color: var(--panel); }
+.menu-links { display: flex; gap: 2px; justify-content: space-between; padding: 2px 0 0; }
+#mainMenu .menubody .menu-links button { font-size: 12px; color: var(--muted); padding: 6px 8px; }
+
+/* Goal cards: a 2x2 of icon + title */
+#goalCards { grid-template-columns: 1fr 1fr; }
+#goalCards .goal { flex-direction: row; align-items: center; gap: 8px; padding: 10px; }
+#goalCards .goal svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mc-quick { grid-template-columns: 1fr 1fr auto; }
+.mc-quick button.icon { width: 40px; height: auto; border: 1px solid var(--line); }
+.mc-drone { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); padding: 0; }
+.timer-pill { margin: 6px 0; }
+/* Auto fields (speed, edge margin): the worked-out value in grey until you type your own */
+input.is-auto { color: var(--muted); font-style: italic; }
+/* Icon tool buttons in the Area step */
+#areaTools button.icon { width: 42px; height: 38px; border: 1px solid var(--line); background: var(--card); }
+#areaTools button.icon.active, #areaTools button.icon[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--panel); }
+.row button.icon { border: 1px solid var(--line); background: var(--card); width: 40px; }
+#areaTools { display: flex; flex-wrap: wrap; gap: 6px; }
+.per-where-tabs { margin: 8px 0 4px; }
+/* Site check: one verdict line per card, opened for detail */
+.site-card { padding: 0; }
+.site-card > summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.site-card > summary::-webkit-details-marker { display: none; }
+.site-card > summary .muted { margin-left: auto; text-align: right; }
+.site-card[open] > summary { border-bottom: 1px solid var(--line); }
+.site-card > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.site-card > :last-child { margin-bottom: 10px; }
+#mainMenu .menubody .sun-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; }
+#mainMenu .menubody .sun-btn svg { width: 20px; height: 20px; }
+.ctl-chip { display: inline-block; margin: 4px 0 8px; color: var(--muted); }
+.wp-tools { grid-template-columns: repeat(3, 1fr); } .wp-tools button { font-size: 13px; padding: 8px 4px; white-space: nowrap; }

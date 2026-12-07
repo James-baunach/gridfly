@@ -43,16 +43,16 @@ window.addEventListener('popstate', () => {
 
 const DRONE_FIT = {
   mavic3: ['yes', 'Yes, fully supported.', 'The camera and drone settings for the Mavic 3 family are built in.'],
-  mini4: ['yes', 'Yes, it works.', 'Choose the "Mini 4 Pro / Mini 3 Pro / Air 3" camera in the planner\'s settings. For the safest result, open a waypoint mission saved by your drone first so GridFly keeps its drone settings.'],
-  other: ['maybe', 'Probably.', 'Open a waypoint mission saved by your drone (a KMZ file) and GridFly reuses its drone settings. Enter your camera in the planner\'s settings.'],
-  nowp: ['no', 'Not on this drone.', 'DJI Fly has no waypoint missions on the Mini 2, Mini SE or Avata, so there is nothing to load a mapping mission into.'],
-  pilot: ['no', 'Use DJI Pilot 2 instead.', 'Enterprise drones fly with DJI Pilot 2, which has its own mapping missions. GridFly writes missions for DJI Fly.'],
+  mini4: ['yes', 'Yes, it works.', 'Pick the Mini 4 Pro / Mini 3 Pro / Air 3 camera. Opening a mission saved by your drone first keeps its drone settings.'],
+  other: ['maybe', 'Probably.', 'Open a mission saved by your drone so GridFly reuses its settings, and enter your camera.'],
+  nowp: ['no', 'Not on this drone.', 'DJI Fly has no waypoint missions on these drones.'],
+  pilot: ['no', 'Use DJI Pilot 2 instead.', 'Enterprise drones have their own mapping missions in DJI Pilot 2.'],
 };
 const CTRL_FIT = {
-  rc: 'GridFly makes a microSD package with step-by-step instructions.',
-  rc2: 'GridFly installs the mission over USB with a small Windows helper, and keeps a backup.',
-  'rcn-android': 'GridFly installs the mission onto the phone over USB with a small Windows helper.',
-  'rcn-ios': 'You copy the mission over with the iPhone Files app; GridFly shows you where.',
+  rc: 'Installs via microSD.',
+  rc2: 'Installs over USB (Windows helper).',
+  'rcn-android': 'Installs over USB (Windows helper).',
+  'rcn-ios': 'Copy with the Files app.',
 };
 
 function renderCheck() {
@@ -89,7 +89,7 @@ export function visibleBox() {
 }
 
 export function mapThisView() {
-  if (map.getZoom() < 14) return toast('Zoom in to your site first (search for it at the top), then tap Map this view.', 5000);
+  if (map.getZoom() < 14) return toast('Zoom in closer first.');
   const b = visibleBox();
   const w = b.x1 - b.x0, h = b.y1 - b.y0;
   if (w < 60 || h < 60) return toast('Make the map bigger first.');
@@ -104,7 +104,7 @@ export function mapThisView() {
   emit('render');
   emit('plan', { geometry: true });
   if (state.easy) emit('goStep', 4);
-  toast('Planned the area on screen. Drag the orange corners to adjust it.');
+  toast('Area set. Drag corners to adjust.');
 }
 
 // A real field to try GridFly on, in Kentucky so the LiDAR terrain and treetop check show what they can do.
@@ -125,7 +125,7 @@ export async function runDemo() {
   emit('plan', { geometry: true });
   if (state.easy) emit('goStep', 4);
   setTimeout(() => fitTo(state.polygon), 350); // after the panel or sheet has settled
-  toast('This is a demo field in Kentucky. Try the Quality slider, drag a corner, or search for your own site.', 6500);
+  toast('Demo field. Try the Quality slider.', 5000);
 }
 
 // ---------- Mission card ----------
@@ -139,8 +139,8 @@ function health(missions) {
   const stop = blockers().list;
   // The ground-height warning repeats a blocker in other words: show it once.
   const check = (state.health?.issues || []).filter(c => !(/heights/.test(c) && stop.some(s => /heights/.test(s))));
-  if (stop.length) return { cls: 'bad', label: stop.length === 1 ? '1 thing to fix' : `${stop.length} things to fix`, items: [...stop, ...check] };
-  if (check.length) return { cls: 'mid', label: check.length === 1 ? '1 thing to check' : `${check.length} things to check`, items: check };
+  if (stop.length) return { cls: 'bad', label: stop.length === 1 ? '1 issue' : `${stop.length} issues`, items: [...stop, ...check] };
+  if (check.length) return { cls: 'mid', label: check.length === 1 ? '1 check' : `${check.length} checks`, items: check };
   return { cls: 'good', label: missions.length ? 'Ready to fly' : 'Planned', items: [] };
 }
 
@@ -149,10 +149,10 @@ function nextActions() {
   const go = n => () => emit('goStep', n);
   if (!state.easy) return [['Download KMZ', () => $('expKmz').click()], ['Site check', () => $('siteBody').scrollIntoView({ behavior: 'smooth' })]];
   switch (state.step) {
-    case 5: return [['Get it on my drone', go(6)], ['Edit plan', go(4)]];
-    case 6: return [['After the flight', go(7)], ['Download KMZ', () => $('expKmz').click()]];
-    case 7: return [['Choose photos', () => $('photoDir').click()], ['Edit plan', go(4)]];
-    default: return [['Check the site', go(5)], state.step === 4 ? null : ['Adjust quality', go(4)]];
+    case 5: return [['Install', go(6)], ['Edit', go(4)]];
+    case 6: return [['Photos', go(7)], ['Download KMZ', () => $('expKmz').click()]];
+    case 7: return [['Choose photos', () => $('photoDir').click()], ['Edit', go(4)]];
+    default: return [['Site check', go(5)], state.step === 4 ? null : ['Quality', go(4)]];
   }
 }
 
@@ -162,32 +162,33 @@ function renderCard() {
   if (!wps.length) {
     const need = areaList().length || state.center || state.line.length >= 2;
     if (need && geometryReady()) {
-      box.innerHTML = `<div class="mc-kicker">${esc(GOALS[state.goal]?.title || 'Mission')}</div><div class="mc-head"><span class="spin"></span> Working out your plan…</div>`;
+      box.innerHTML = `<div class="mc-kicker">${esc(GOALS[state.goal]?.title || 'Mission')}</div><div class="mc-head"><span class="spin"></span> Planning…</div>`;
     } else if (need) {
-      box.innerHTML = `<div class="mc-kicker">${esc(GOALS[state.goal]?.title || 'Mission')}</div><div class="mc-head">Almost there</div><div class="mc-sub">${esc(missingInput() || '')}</div>`;
+      box.innerHTML = `<div class="mc-kicker">${esc(GOALS[state.goal]?.title || 'Mission')}</div><div class="mc-head">${esc(missingInput() || '')}</div>`;
     } else {
-      box.innerHTML = `<div class="mc-kicker">New map</div>
-        <div class="mc-head">Where are we mapping?</div>
-        <div class="mc-sub">Find your site at the top, then plan what you see in one tap. Or draw the area yourself.</div>
+      box.innerHTML = `<div class="mc-head">Pick an area</div>
+        <div class="mc-sub">Search, then Map this view, or draw.</div>
         <div class="mc-actions"><button class="primary" data-mc="view">Map this view</button></div>
-        <div class="mc-quick"><button data-mc="draw">Draw shape</button><button data-mc="rect">Rectangle</button><button data-mc="locate">My location</button></div>`;
+        <div class="mc-quick"><button data-mc="draw">Draw</button><button data-mc="rect">Rectangle</button><button data-mc="locate" class="icon" title="My location" aria-label="My location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button></div>`;
     }
+    box.insertAdjacentHTML('beforeend', droneChip());
   } else {
     const s = settings(), missions = computeMissions(), p = state.plan;
     const total = missions.reduce((a, m) => a + m.time, 0);
     const gsd = p?.gsd ?? gridMetrics(s.cam, s.alt, s.front, s.side).gsd;
     const areas = areaList();
     const area = areas.length ? ` · ${fmtArea(netAreaM2(areas, state.keepouts.filter(k => k.length >= 3)))}` : '';
+    const zones = state.launches?.length ? ` · ${state.launches.length} zones` : '';
     const h = health(missions);
     const n = missions.length;
     const acts = nextActions().filter(Boolean);
     box.innerHTML = `<div class="mc-top"><div>
         <div class="mc-kicker">${esc((p?.goal && GOALS[p.goal]?.title) || (state.source ? esc(state.fileName || 'DJI mission') : 'Mission'))}${area}</div>
         <div class="mc-head">${shortTime(total)} · ${n} ${n === 1 ? 'battery' : 'batteries'}</div>
-        <div class="mc-sub">${p?.goal === 'orbit' ? '' : `${fmtSmall(gsd, state.unit)} detail · `}${photoEstimate(missions)} photos · ${fmtLen(s.alt)} high</div>
+        <div class="mc-sub">${p?.goal === 'orbit' ? '' : `${fmtSmall(gsd, state.unit)}/px · `}${photoEstimate(missions)} photos${p?.captureMode === 'timer' ? ` (timer ${p.interval} s)` : ''} · ${fmtLen(s.alt)}${zones}</div>
       </div>${h ? `<button class="health ${h.cls}" data-mc="issues" aria-expanded="${showIssues}" ${h.items.length ? '' : 'disabled'}>${esc(h.label)}</button>` : ''}</div>
       ${showIssues && h?.items.length ? `<ul class="mc-issues">${h.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <div class="mc-actions">${acts.map(([t], i) => `<button data-act="${i}" class="${i === 0 ? 'primary' : ''}">${esc(t)}</button>`).join('')}</div>`;
+      <div class="mc-actions">${acts.map(([t], i) => `<button data-act="${i}" class="${i === 0 ? 'primary' : ''}">${esc(t)}</button>`).join('')}</div>${droneChip()}`;
     box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => acts[+b.dataset.act][1]());
   }
   box.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => ({
@@ -195,10 +196,19 @@ function renderCard() {
     draw: () => { startTool('draw'); emit('goStep', 2); },
     rect: () => { startTool('rect'); emit('goStep', 2); },
     locate: locateMe,
+    drone: () => { emit('goStep', 1); $('droneKey').scrollIntoView({ behavior: 'smooth', block: 'center' }); },
     issues: () => { showIssues = !showIssues; renderCard(); },
   })[b.dataset.mc]?.());
   $('btnUndo').disabled = !state.undo.length;
   $('btnRedo').disabled = !state.redo.length;
+}
+
+// Once the drone and controller are picked, they live on a chip here and the guided steps start at Area.
+function droneChip() {
+  if (!pref('droneSet', false) || (state.easy && state.step === 1)) return '';
+  const d = $('droneKey'), c = $('controller');
+  const name = d.selectedOptions[0]?.textContent || '', ctl = CONTROLLERS[c.value] || '';
+  return `<button class="mc-drone link" data-mc="drone" title="Change drone or controller">${esc(name)} · ${esc(ctl)}</button>`;
 }
 
 // ---------- Panel: hide on wide screens, bottom sheet on phones ----------
@@ -286,7 +296,6 @@ function setSun(onOff) {
 export function initShell() {
   initHome();
   initSheet();
-  $('btnMenuOpenKmz').onclick = () => $('fileInput').click();
   $('btnSun').onclick = () => setSun(!root.classList.contains('sun'));
   $('btnSun').setAttribute('aria-checked', String(root.classList.contains('sun')));
   on('render', renderCard);

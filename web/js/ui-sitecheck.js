@@ -90,38 +90,37 @@ const ago = t => {
   const m = Math.round((Date.now() - t) / 60000);
   return m < 90 ? `${Math.max(1, m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `on ${new Date(t).toLocaleDateString()}`;
 };
-const savedNote = kind => S.savedAt[kind] ? `<p class="small saved-note">No connection: showing what was saved ${ago(S.savedAt[kind])}.</p>` : '';
+const savedNote = kind => S.savedAt[kind] ? `<p class="small saved-note">Offline: saved ${ago(S.savedAt[kind])}</p>` : '';
 
 function weatherCard(c) {
-  if (S.busy.weather && !S.weather) return '<p class="muted small">Checking the forecast…</p>';
+  if (S.busy.weather && !S.weather) return '<p class="muted small">Checking…</p>';
   if (S.err.weather) return `<p class="small">${esc(S.err.weather)}</p>`;
   if (!S.weather) return '<p class="muted small">Waiting for an area.</p>';
   const hours = upcoming(S.weather.hours);
-  if (!hours.length) return `${savedNote('weather')}<p class="small">The saved forecast has run out. Check again when you have signal.</p>`;
+  if (!hours.length) return `${savedNote('weather')}<p class="small">Saved forecast expired. Refresh with signal.</p>`;
   const now = nowVerdict(hours);
   const days = weatherDays(hours, new Date(), 7);
   const rows = days.slice(0, 2).map(d => `<div class="wxrow"><b>${d.label}</b> ${d.verdict ? pill(d.verdict) : ''}
     <span class="small">${d.windows.length ? d.windows.map(w => `${hm(w.start)}–${hm(w.end)}`).join(', ') : d.verdict ? 'no good window' : 'no data'}</span>
     <div class="strip">${d.hours.map(h => `<i class="${h.verdict}" title="${esc(hm(h.time) + ': ' + (h.reasons.join('; ') || 'looks good'))}"></i>`).join('')}</div></div>`).join('');
   const later = days.slice(2).filter(d => d.verdict).map(d => `<li><b>${d.label}</b> ${pill(d.verdict)} <span class="small">${d.windows.length ? d.windows.map(w => `${hm(w.start)}–${hm(w.end)}`).join(', ') : 'no good window'}</span></li>`).join('');
-  const rest = later ? `<p class="small"><b>The days after</b> (forecasts get less sure the further ahead they are):</p><ul class="small tight nobullet">${later}</ul>` : '';
+  const rest = later ? `<p class="small" title="Forecasts get less sure further ahead"><b>Later this week</b></p><ul class="small tight nobullet">${later}</ul>` : '';
   const sun = sunTimes(new Date(), c.lat, c.lon), light = goodLightWindow(new Date(), c.lat, c.lon, 30);
   return `${savedNote('weather')}<div class="row between"><b>Right now</b> ${now ? pill(now.verdict) : ''}</div>
     ${now?.reasons.length ? `<p class="small muted">${esc(now.reasons.join('; '))}</p>` : ''}${rows}${rest}
-    <p class="small"><b>Light:</b> ${sun.sunrise ? `sunrise ${hm(sun.sunrise)}, sunset ${hm(sun.sunset)}` : 'no sunrise or sunset today'}.
-    ${light ? `Best light (sun above 30°): ${hm(light.start)}–${hm(light.end)}.` : 'The sun stays low today, so shadows will be long.'} Times are in your computer's time zone.</p>`;
+    <p class="small">Sun ${sun.sunrise ? `${hm(sun.sunrise)}–${hm(sun.sunset)}` : 'up or down all day'} · ${light ? `<span title="Sun above 30°">best light ${hm(light.start)}–${hm(light.end)}</span>` : 'low sun, long shadows'}</p>`;
 }
 
 function kpCard() {
-  if (S.busy.kp && !S.kp) return '<p class="muted small">Checking geomagnetic activity…</p>';
+  if (S.busy.kp && !S.kp) return '<p class="muted small">Checking…</p>';
   if (S.err.kp) return `<p class="small">${esc(S.err.kp)}</p>`;
   const sum = S.kp && kpSummary(S.kp, new Date(), 24);
-  if (!sum) return S.kp ? `${savedNote('kp')}<p class="small">The saved geomagnetic forecast has run out. Check again when you have signal.</p>` : '<p class="muted small">Waiting for an area.</p>';
+  if (!sum) return S.kp ? `${savedNote('kp')}<p class="small">Saved forecast expired. Refresh with signal.</p>` : '<p class="muted small">Waiting for an area.</p>';
   const num = k => (Math.round(k * 10) / 10);
   const now = sum.now != null ? `<div class="row between"><b>Right now</b> ${pill(kpLevel(sum.now))}</div><p class="small">Kp ${num(sum.now)}: ${kpWords(sum.now)}.</p>` : '';
   const next = sum.peak != null ? `<p class="small">Next 24 hours: at most Kp ${num(sum.peak)} (${kpWords(sum.peak)}${sum.peak >= 5 ? ` around ${hm(sum.peakAt)}` : ''}).</p>` : '';
   return savedNote('kp') + now + next +
-    '<p class="small muted">Why it matters: geomagnetic storms can disturb GPS and the compass on the drone, so it may drift or refuse to hold position. Kp 5 or more is a caution, 7 or more is bad. Times are in the time zone of this device.</p>';
+    '<p class="small muted" title="Geomagnetic storms disturb GPS and the compass, so the drone may drift. 5+ is a caution, 7+ is bad.">Kp 5+ caution · 7+ bad</p>';
 }
 
 function laancNote(agl) {
@@ -144,36 +143,36 @@ function parkNote() {
 }
 
 function tfrNote() {
-  return `<p class="small"><b>Temporary flight restrictions (TFRs)</b> for events, fires, VIP visits and similar can appear at short notice. The FAA does not offer them in a form this app can read, so check <a href="${FAA_TFR_SITE}" target="_blank" rel="noopener">the FAA TFR list</a> on the day (US only).</p>`;
+  return `<p class="small"><a href="${FAA_TFR_SITE}" target="_blank" rel="noopener" title="Temporary flight restrictions can appear at short notice. Check on the day (US).">Check TFRs ↗</a></p>`;
 }
 
 function airspaceCard(agl) {
-  const link = `<a href="${FAA_VIEWER}" target="_blank" rel="noopener">Open the FAA UAS Facility Map</a>`;
-  if (S.busy.airspace && !S.airspace) return '<p class="muted small">Checking airspace…</p>';
-  if (S.err.airspace) return `${parkNote()}<p class="small">${esc(S.err.airspace)}</p><p class="small">${link} to check by hand.</p>${tfrNote()}`;
+  const link = `<a href="${FAA_VIEWER}" target="_blank" rel="noopener">FAA facility map ↗</a>`;
+  if (S.busy.airspace && !S.airspace) return '<p class="muted small">Checking…</p>';
+  if (S.err.airspace) return `${parkNote()}<p class="small">${esc(S.err.airspace)}</p><p class="small">${link}</p>${tfrNote()}`;
   if (!S.airspace) return '<p class="muted small">Waiting for an area.</p>';
   return savedNote('airspace') + parkNote() + laancNote(agl) + airspaceBody(agl, link) + tfrNote();
 }
 
 function airspaceBody(agl, link) {
-  if (!S.airspace.length) return `<p class="small">No FAA grid cells here. That map only covers the United States, so elsewhere check your country's rules and an airspace app (for example Drone Assist or Altitude Angel). Also remember airports, parks and no-fly zones are not all in this data.</p><p class="small">${link}.</p>`;
+  if (!S.airspace.length) return `<p class="small" title="FAA data covers the US only, and not every airport, park or no-fly zone. Elsewhere use your country's airspace app.">No FAA ceilings here</p><p class="small">${link}</p>`;
   const low = airspaceWarnings(S.airspace, agl);
   const ceil = c => c.ceiling === 0 ? '0 ft (no flying without FAA authorisation)' : `${c.ceiling} ft`;
   return (low.length
     ? `<p class="bad-note"><b>Check before you fly:</b> the lowest ceiling here is ${ceil(low[0])}${low[0].airport ? ` near ${esc(low[0].airport)}` : ''}, below your flight height of ${Math.round(metresToFeet(agl))} ft. Lower the flight height or get authorisation (LAANC).</p>`
-    : `<p class="small">Your flight height (${Math.round(metresToFeet(agl))} ft) is under the ceilings shown on the map.</p>`) +
-    `<p class="small">${link} for the official picture.</p>`;
+    : `<p class="small">${Math.round(metresToFeet(agl))} ft is under the ceilings on the map.</p>`) +
+    `<p class="small">${link}</p>`;
 }
 
 function obstacleCard(agl) {
-  if (S.busy.obstacles && !S.obstacles) return '<p class="muted small">Looking for towers, power lines and tall buildings… (can take up to a minute)</p>';
+  if (S.busy.obstacles && !S.obstacles) return '<p class="muted small">Finding obstacles…</p>';
   if (S.err.obstacles) return `<p class="small">${esc(S.err.obstacles)}</p>`;
   if (!S.obstacles) return '<p class="muted small">Waiting for an area.</p>';
   const warn = obstacleWarnings(S.obstacles, siteArea(), agl);
-  return savedNote('obstacles') + `<p class="small">${S.obstacles.length} mapped obstacle${S.obstacles.length === 1 ? '' : 's'} nearby (from OpenStreetMap, which is not complete: always look around on site).</p>` +
+  return savedNote('obstacles') + `<p class="small" title="OpenStreetMap is not complete: always look around on site.">${S.obstacles.length} mapped nearby</p>` +
     (warn.length ? `<p class="bad-note"><b>${warn.length} obstacle${warn.length === 1 ? '' : 's'} reach${warn.length === 1 ? 'es' : ''} your flight height:</b></p><ul class="small tight">${warn.slice(0, 6).map(o => `<li>${esc(o.type)}${o.name ? ' ' + esc(o.name) : ''}, about ${fmtLen(o.height)} tall</li>`).join('')}${warn.length > 6 ? `<li>…and ${warn.length - 6} more</li>` : ''}</ul>` +
-      `<p class="small">Fly higher than these by at least ${fmtLen(10)}, or keep the area clear of them.</p>`
-      : `<p class="small">None are tall enough to reach ${fmtLen(agl)} (plus a ${fmtLen(10)} safety gap).</p>`);
+      `<p class="small">Fly ${fmtLen(10)}+ above them, or keep clear.</p>`
+      : '');
 }
 
 function drawLayers(agl) {
@@ -195,6 +194,34 @@ function drawLayers(agl) {
   });
 }
 
+// The one-line verdict shown on each closed card: [pill verdict, text].
+function weatherLine() {
+  if (!S.weather) return [null, S.busy.weather ? 'Checking…' : ''];
+  const hours = upcoming(S.weather.hours);
+  if (!hours.length) return [null, 'Expired'];
+  const now = nowVerdict(hours), today = weatherDays(hours, new Date(), 1)[0];
+  const w = today?.windows[0];
+  return [now?.verdict, w ? `best ${hm(w.start)}–${hm(w.end)}` : 'no good window today'];
+}
+function kpLine() {
+  const sum = S.kp && kpSummary(S.kp, new Date(), 24);
+  if (!sum || sum.now == null) return [null, S.busy.kp ? 'Checking…' : ''];
+  return [kpLevel(Math.max(sum.now, sum.peak ?? 0)), `Kp ${Math.round(sum.now * 10) / 10}`];
+}
+function airLine(agl, low) {
+  if (!S.airspace) return [null, S.busy.airspace ? 'Checking…' : S.err.airspace ? 'Not checked' : ''];
+  if (S.parks?.length) return ['bad', 'National Park'];
+  const a = laancAdvice(S.airspace, agl);
+  if (low.length) return ['bad', `${low[0].ceiling} ft ceiling`];
+  if (a) return ['ok', 'LAANC needed'];
+  if (!S.airspace.length) return [null, 'No FAA data'];
+  return ['good', `${Math.min(...S.airspace.map(c => c.ceiling))} ft ceiling`];
+}
+function obsLine(agl, obs) {
+  if (!S.obstacles) return [null, S.busy.obstacles ? 'Checking…' : S.err.obstacles ? 'Not checked' : ''];
+  return obs.length ? ['bad', `${obs.length} above ${fmtLen(agl)}`] : ['good', `None above ${fmtLen(agl)}`];
+}
+
 function render() {
   const box = $('siteBody');
   const area = siteArea();
@@ -204,15 +231,15 @@ function render() {
   state.site = { airspaceBlock: low, obstacleWarn: obs, laanc: !!laancAdvice(S.airspace, agl), nationalPark: !!(S.parks && S.parks.length), now: S.weather ? nowVerdict(upcoming(S.weather.hours)) : null };
   drawLayers(agl);
   if (!area) {
-    box.innerHTML = '<p class="muted">Draw your area first. These checks run by themselves once there is one.</p>';
+    box.innerHTML = '<p class="muted">Draw an area to run checks.</p>';
   } else {
     const c = centroid(area);
-    box.innerHTML = `
-      <div class="card"><h3>Weather</h3>${weatherCard(c)}</div>
-      <div class="card"><h3>Geomagnetic activity</h3>${kpCard()}</div>
-      <div class="card"><h3>Airspace</h3>${airspaceCard(agl)}</div>
-      <div class="card"><h3>Obstacles</h3>${obstacleCard(agl)}</div>
-      <p class="muted small">These checks send the approximate location of your area to Open-Meteo (weather), the FAA and OpenStreetMap (Overpass). The geomagnetic forecast (NOAA) is the same for everyone and sends no location. They help, but they are not a substitute for looking at the site and knowing your local rules.</p>`;
+    // One verdict line per check; a card opens by itself when something needs attention.
+    const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.k));
+    const card = (k, title, [verdict, line], body) => `<details class="card site-card" data-k="${k}"${verdict === 'bad' || open.has(k) ? ' open' : ''}>
+      <summary><b>${title}</b>${verdict ? pill(verdict) : ''}<span class="small muted">${esc(line || '')}</span></summary>${body}</details>`;
+    box.innerHTML = card('wx', 'Weather', weatherLine(), weatherCard(c)) + card('kp', 'Kp', kpLine(), kpCard()) +
+      card('air', 'Airspace', airLine(agl, low), airspaceCard(agl)) + card('obs', 'Obstacles', obsLine(agl, obs), obstacleCard(agl));
   }
   emit('site');
 }

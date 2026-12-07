@@ -33,27 +33,27 @@ function renderInfo() {
   $('camInfo').innerHTML = `Detail <b>${fmtSmall(g.gsd, state.unit)} per pixel</b> · photo footprint <b>${fmtLen(g.across)} × ${fmtLen(g.along)}</b><br>` +
     `line spacing <b>${fmtLen(g.lineSpacing, 1)}</b> · photo every <b>${fmtLen(g.photoSpacing, 1)}</b> (${interval.toFixed(1)} s)`;
   $('customCam').hidden = $('camera').value !== 'custom';
-  $('margin').disabled = s.marginAuto;
-  if (s.marginAuto) setLen('margin', autoMargin(g));
-  $('speed').disabled = s.speedAuto;
-  if (s.speedAuto) setSpeed('speed', s.speed);
+  // Auto fields show the worked-out value in grey; typing a number overrides it, clearing the box goes back to Auto.
+  $('margin').classList.toggle('is-auto', s.marginAuto);
+  if (s.marginAuto && document.activeElement !== $('margin')) setLen('margin', autoMargin(g));
+  $('speed').classList.toggle('is-auto', s.speedAuto);
+  if (s.speedAuto && document.activeElement !== $('speed')) setSpeed('speed', s.speed);
   $('hover').disabled = state.plan?.captureMode === 'timer';
-  $('hover').title = $('hover').disabled ? 'Not needed in timer mode: the camera takes photos on its own timer.' : '';
+  $('hover').title = $('hover').disabled ? 'Not needed with timer photos.' : '';
 
+  $('missionInfo').hidden = !state.source;
   $('missionInfo').innerHTML = state.source
-    ? `<b>${esc(state.fileName)}</b> · ${state.source.waypoints.length} waypoints in file` +
-      (state.source.info.droneEnum !== null ? ` · drone type ${state.source.info.droneEnum}/${state.source.info.droneSub ?? 0}` : '') +
-      '<br><span class="small">Its drone settings will be reused for everything you export.</span>'
-    : state.waypoints.length ? 'New mission (not based on a DJI Fly file).'
-      : 'Open a mission saved by DJI Fly, drop a file on the map, or draw an area.';
+    ? `<b>${esc(state.fileName)}</b> · ${state.source.waypoints.length} waypoints` +
+      (state.source.info.droneEnum !== null ? ` · drone ${state.source.info.droneEnum}/${state.source.info.droneSub ?? 0}` : '') +
+      ' · its drone settings are reused on export'
+    : '';
 
   const nl = state.launches?.length;
   $('homeInfo').textContent = nl
-    ? `${nl} launch points (L1 to L${nl} on the map), one per zone so the drone stays within ${fmtLen(s.maxRange)} of you. Each mission's file name ends in the launch point to fly it from. Drag a launch point to a spot you can actually reach (a road, a clearing); heights are measured from there.`
+    ? `L1–L${nl}: one launch point per zone. Mission files end in their launch point.`
     : state.home
-    ? `Takeoff (green H): ${state.home.lat.toFixed(6)}, ${state.home.lon.toFixed(6)}` + (state.homeGround !== null ? ` · ground ${fmtLen(state.homeGround)} above sea level` : '') +
-      '. Drag the H to where you will actually stand. Heights are measured from there.'
-    : 'No takeoff point yet. It is chosen for you when the plan is made.';
+    ? `Takeoff H: ${state.home.lat.toFixed(6)}, ${state.home.lon.toFixed(6)}` + (state.homeGround !== null ? ` · ${fmtLen(state.homeGround)} ASL` : '')
+    : 'Takeoff is set when the plan is made.';
 
   renderSelection();
   renderStats();
@@ -65,13 +65,13 @@ function keepoutWarnings(wps, missions) {
   const ko = keepoutList();
   if (!ko.length) return [];
   const out = [];
-  if (pathHitsKeepouts(wps, ko)) out.push('Part of the flight path crosses a keep-out zone (waypoints were edited or moved after planning). Re-plan, or move those waypoints.');
+  if (pathHitsKeepouts(wps, ko)) out.push('The path crosses a keep-out. Re-plan or move those points.');
   const starts = state.launches?.length ? state.launches : state.home ? [state.home] : [];
   if (starts.length) {
-    if (starts.some(h => pointInKeepouts(h, ko))) out.push(state.launches ? 'A launch point is inside a keep-out zone. Drag it out.' : 'Your takeoff point (H) is inside a keep-out zone. Move the H marker.');
+    if (starts.some(h => pointInKeepouts(h, ko))) out.push(state.launches ? 'A launch point is in a keep-out. Drag it out.' : 'The H is in a keep-out. Move it.');
     const from = m => m.launch || state.home;
     if (missions.some(m => m.points.length && from(m) && (pathHitsKeepouts([from(m), m.points[0]], ko) || pathHitsKeepouts([m.points.at(-1), from(m)], ko)))) {
-      out.push('The straight line between the takeoff point and the first (or last) waypoint of a mission crosses a keep-out zone. GridFly does not plan the takeoff and return legs (Return to Home flies straight back), so fly them yourself or move the H marker.');
+      out.push('Takeoff or RTH crosses a keep-out (those legs aren\'t planned). Fly them yourself or move the H.');
     }
   }
   return out;
@@ -83,13 +83,11 @@ function renderStats() {
   const missions = plan.computeMissions();
   const heights = wps.map(w => w.height);
   const total = missions.reduce((a, m) => a + m.time, 0);
+  // Time, batteries and photos are on the mission card; these are the extra numbers for hand editing.
   const rows = wps.length ? [
     ['Waypoints', wps.length + (wps.some(w => w.terrainPoint) ? ` (${wps.filter(w => w.terrainPoint).length} terrain)` : '')],
-    ['Photos', plan.photoEstimate(missions) + (state.plan?.captureMode === 'timer' ? ` (timer, every ${state.plan.interval} s)` : '')],
-    ['Missions', missions.length],
-    ['Flight distance', fmtDist(pathLength(wps))],
-    ['Estimated time', fmtTime(total)],
-    ['Height range', `${fmtLen(Math.min(...heights))} to ${fmtLen(Math.max(...heights))} above takeoff`],
+    ['Distance', fmtDist(pathLength(wps))],
+    ['Heights', `${fmtLen(Math.min(...heights))}–${fmtLen(Math.max(...heights))} above takeoff`],
   ] : [['Waypoints', 0]];
   $('stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
 
@@ -102,8 +100,8 @@ function renderStats() {
     if (Math.min(...heights) < 5) warn.push(`Some waypoints are less than ${fmtLen(5)} above the takeoff point. Check obstacles and the takeoff location.`);
     const cl = s.terrain && !state.terrainStale && state.clearance?.count === wps.length ? clearanceMessage(state.clearance.analysis, fmtLen) : null;
     if (cl) warn.push(cl);
-    if (state.terrainStale && s.terrain) warn.push('Points or the takeoff point moved since the ground heights were worked out. Click "Apply heights" again.');
-    if (s.terrain && state.plan?.goal !== 'orbit' && wps.every(w => w.ground === undefined)) warn.push('Following the ground is on but no heights have been worked out yet.');
+    if (state.terrainStale && s.terrain) warn.push('Points or takeoff moved. Apply heights again.');
+    if (s.terrain && state.plan?.goal !== 'orbit' && wps.every(w => w.ground === undefined)) warn.push('Terrain follow is on but heights aren\'t worked out yet.');
     const g = gridMetrics(s.cam, s.alt, s.front, s.side);
     if ((s.turnMode === 'straight-pass' || s.turnMode === 'curved') && g.photoSpacing / s.speed < 2 && state.plan?.captureMode !== 'timer') {
       warn.push(`Photos would be ${(g.photoSpacing / s.speed).toFixed(1)} s apart while flying through points. Slow down to ${fmtSpeed(g.photoSpacing / 2)} or use "stop at each point".`);
@@ -118,11 +116,11 @@ function renderStats() {
     else if (s.turnMode === 'curved') warn.push('Curved paths cut corners between points and can bend flight lines. Use a straight path style for mapping.');
     const tooFar = missions.filter(m => m.far > s.maxRange * 1.02);
     if (tooFar.length) warn.push(`${tooFar.length === 1 ? `Mission ${tooFar[0].index + 1} goes` : `Missions ${tooFar.map(m => m.index + 1).join(', ')} go`} up to ${fmtLen(Math.max(...tooFar.map(m => m.far)))} from ${state.launches ? 'its launch point' : 'the takeoff point'}, beyond your ${fmtLen(s.maxRange)} signal range.` +
-      (s.rangeSplit ? ' Move the takeoff or launch point closer, or re-plan.' : ' Turn on "Split big areas by signal range" to get launch points.'));
+      (s.rangeSplit ? ' Move the takeoff or launch point closer, or re-plan.' : ' Turn on Split by range.'));
     if (missions.length > 1) note(state.launches
-      ? `Split into ${missions.length} missions flown from ${state.launches.length} launch points (max ${s.maxWp} waypoints${s.maxMin ? ` / ${s.maxMin} min` : ''} each). Each file name ends in its launch point (L1, L2…): take off from that spot, one battery per mission.`
-      : `Split into ${missions.length} missions (max ${s.maxWp} waypoints${s.maxMin ? ` / ${s.maxMin} min` : ''} each). Fly them in order from the same takeoff point, one battery each.`);
-    if (!state.source && !HELPER_CONTROLLERS.includes(s.controller)) note('Not based on a DJI Fly file, so GridFly uses built-in drone settings. If DJI Fly refuses the mission, open a KMZ saved by your drone first.');
+      ? `${missions.length} missions from ${state.launches.length} launch points. File names end in the launch point (L1, L2…).`
+      : `${missions.length} missions, one battery each, from the same takeoff.`);
+    if (!state.source && !HELPER_CONTROLLERS.includes(s.controller)) note('Uses built-in drone settings. If DJI Fly refuses it, open a KMZ saved by your drone first.');
     if (state.source?.info.heightMode && state.source.info.heightMode !== 'relativeToStartPoint') warn.push(`This file uses "${state.source.info.heightMode}" heights; GridFly treats heights as relative to takeoff.`);
   }
   $('warnings').innerHTML = warn.map(w => `<li>${esc(w)}</li>`).join('');
@@ -208,9 +206,15 @@ function deleteSelected() {
 const editSelected = fn => () => { const w = state.waypoints[state.selected]; if (!w) return; pushUndo(); fn(w); state.generated = false; emit('render'); };
 
 function bind() {
-  $('btnOpen').onclick = $('btnImport').onclick = () => $('fileInput').click();
+  $('btnImport').onclick = () => $('fileInput').click();
   $('fileInput').onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
-  $('btnNew').onclick = () => newProject().then(() => toast('New project started. The previous one is kept in My projects.'));
+  $('btnOpenAny').onclick = () => { $('mainMenu').open = false; $('openAnyInput').click(); };
+  $('openAnyInput').onchange = e => { openFiles([...e.target.files]); e.target.value = ''; };
+  // Speed and edge margin: type a number to set it, clear the box for Auto.
+  for (const [id, auto] of [['speed', 'speedAuto'], ['margin', 'marginAuto']]) {
+    $(id).addEventListener('input', () => { if ($(auto).checked && $(id).value !== '') { $(auto).checked = false; $(id).classList.remove('is-auto'); } });
+    $(id).addEventListener('change', () => { if ($(id).value === '') $(auto).checked = true; }, { capture: true });
+  }
   $('btnUndo').onclick = undo;
   $('btnRedo').onclick = redo;
 
@@ -231,10 +235,10 @@ function bind() {
     pushUndo();
     const p = settings().gimbal;
     state.waypoints.forEach(w => { w.photo = true; w.actions = null; w.gimbalPitch = p; });
-    emit('render'); toast('Photo action added to every waypoint.');
+    emit('render'); toast('Photo at every waypoint.');
   };
   $('btnPhotoNone').onclick = () => { pushUndo(); state.waypoints.forEach(w => { w.photo = false; w.actions = null; }); emit('render'); };
-  $('btnSpeedAll').onclick = () => { pushUndo(); const sp = settings().speed; state.waypoints.forEach(w => { w.speed = sp; }); emit('render'); toast(`Speed set to ${fmtSpeed(sp)}.`); };
+  $('btnSpeedAll').onclick = () => { pushUndo(); const sp = settings().speed; state.waypoints.forEach(w => { w.speed = sp; }); emit('render'); toast(`All waypoints at ${fmtSpeed(sp)}.`); };
   $('btnReverse').onclick = () => { pushUndo(); state.waypoints.reverse(); state.waypoints.forEach(w => { w.actions = null; }); state.selected = -1; emit('render'); };
   $('btnHeights').onclick = () => plan.applyHeights(true);
 
@@ -308,7 +312,7 @@ function openFiles(files) {
   if (first) loadFile(first);
   else if (proj) openProjectFile(proj);
   else if (files.some(f => /\.jpe?g$/i.test(f.name))) { emit('goStep', 7); runPhotoCheck(files); }
-  else if (files.length) toast('GridFly can open .kmz, .kml, .gridfly.json, JPEG photos, and flight tracks (.srt, .gpx, .csv) in the fire tool.');
+  else if (files.length) toast('Opens KMZ, KML, project files, JPEG photos and flight tracks.');
 }
 
 // ---------- Start ----------
@@ -318,7 +322,7 @@ $('droneKey').innerHTML = Object.entries(DRONES).map(([k, d]) => `<option value=
 $('controller').innerHTML = Object.entries(CONTROLLERS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
 $('camera').value = 'mavic3';
 
-setUnit(pref('unit', 'm'));
+setUnit(pref('unit', 'ft'));
 plan.loadSettings();
 on('render', renderAll);
 initMapEvents();

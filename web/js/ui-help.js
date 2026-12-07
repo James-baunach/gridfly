@@ -41,27 +41,26 @@ export function toggleHelp(show = $('help').hidden) { $('help').hidden = !show; 
 // ---------- Tour ----------
 
 const TOUR = [
-  { title: 'Welcome to GridFly', step: 1, text: 'GridFly plans photo-mapping flights for DJI Fly drones. The panel takes you through three phases: Plan, Prepare and Fly back. Start by picking your drone and controller.' },
-  { title: 'Mark the area', step: 2, text: 'Search for your site at the top, then tap Map this view to plan what the map shows, or draw a polygon, rectangle or circle. Drag the orange corners to adjust. The plan updates by itself.' },
-  { title: 'One card tells you everything', step: 4, text: 'The card at the top of the panel shows the flight time, batteries and detail, whether the mission is ready to fly, and the next thing to do. Slide Quality to trade speed for detail.' },
-  { title: 'Check, install, fly, map', step: 6, text: 'GridFly checks the weather, airspace and obstacles, gets the mission onto your controller and gives you a checklist. After flying, drop the photos in to find gaps and make a quick map. Everything else is in the menu (top right).' },
+  { title: 'Draw an area', step: 2, text: 'Search, tap Map this view, then drag the corners.' },
+  { title: 'Read the card', step: 4, text: 'Time, batteries and detail. Slide Quality to trade speed for detail.' },
+  { title: 'Check, install, fly', step: 6, text: 'Then add your photos. Everything else is in ☰.' },
 ];
 let tourAt = 0;
 
 function showTour() {
   const t = TOUR[tourAt];
   $('tour').hidden = false;
-  $('tourCount').textContent = `Quick tour · ${tourAt + 1} of ${TOUR.length}`;
+  $('tourCount').textContent = `${tourAt + 1} / ${TOUR.length}`;
   $('tourTitle').textContent = t.title;
   $('tourText').textContent = t.text;
-  $('btnTourNext').textContent = tourAt === TOUR.length - 1 ? 'Start planning' : 'Next';
+  $('btnTourNext').textContent = tourAt === TOUR.length - 1 ? 'Done' : 'Next';
   if (state.easy) emit('goStep', t.step);
 }
 
 function endTour() {
   $('tour').hidden = true;
   setPref('tourDone', true);
-  if (state.easy) emit('goStep', 1);
+  if (state.easy) emit('goStep', pref('droneSet', false) ? 2 : 1);
 }
 
 export function startTour() { tourAt = 0; showTour(); }

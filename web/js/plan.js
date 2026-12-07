@@ -130,7 +130,7 @@ export function enforceTurnMode() {
   if (r.switchToStraight) {
     sel.value = 'straight-stop';
     saveSettings();
-    toast('Switched to straight paths: DJI Fly ignores photo actions on curved paths, so a curved mission would take no photos.', 7000);
+    toast('Switched to straight paths: DJI Fly takes no photos on curved ones.', 6000);
   }
   return r;
 }
@@ -272,9 +272,9 @@ export function photoEstimate(missions = computeMissions()) {
 // ---------- Planning ----------
 
 export function missingInput() {
-  if (state.goal === 'orbit') return state.center ? null : 'Click the building you want to orbit on the map.';
-  if (state.goal === 'corridor') return state.line.length >= 2 ? null : 'Draw a line along the road, river or fence: click points on the map, then Done.';
-  return areaList().length ? null : 'Draw the area you want to map: at least 3 corners.';
+  if (state.goal === 'orbit') return state.center ? null : 'Tap the building to orbit.';
+  if (state.goal === 'corridor') return state.line.length >= 2 ? null : 'Draw a line, then tap Done.';
+  return areaList().length ? null : 'Draw an area (3+ corners).';
 }
 
 export function geometryReady() { return !missingInput(); }
@@ -421,7 +421,7 @@ export async function generate({ auto = false } = {}) {
   ensureHome(s);
   const plan = buildPlan(s);
   if (!plan.waypoints.length) { toast('That area is too small for this plan.'); return false; }
-  if (plan.waypoints.length > MAX_GENERATED) { toast(`That would create ${plan.waypoints.length} waypoints. Use a smaller area, higher altitude or lower overlap.`, 6000); return false; }
+  if (plan.waypoints.length > MAX_GENERATED) { toast(`${plan.waypoints.length} waypoints is too many. Shrink the area, fly higher or lower overlap.`, 6000); return false; }
   if (!auto) pushUndo();
   const token = ++genToken;
   const { waypoints, launches, homeSuggest, ...meta } = plan;
@@ -450,7 +450,7 @@ export async function applyHeights(withUndo = true, token = genToken) {
   const s = settings();
   if (!state.waypoints.length) return toast('No waypoints yet.');
   if (!state.home) state.home = { lat: state.waypoints[0].lat, lon: state.waypoints[0].lon };
-  if (state.plan?.goal === 'orbit') return toast('Orbit heights are measured from the takeoff point; stand at the same level as the building.');
+  if (state.plan?.goal === 'orbit') return toast('Orbit heights are from takeoff: stand level with the building.');
   const status = $('terrainStatus');
   if (!s.terrain) {
     if (withUndo) pushUndo();

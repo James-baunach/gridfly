@@ -38,11 +38,11 @@ export function blockers() {
   const c = buildChecklist(checklistCtx());
   for (const sec of c.sections) for (const i of sec.items) if (i.level === 'stop') out.push(i.text);
   if (state.waypoints.length) {
-    if (state.terrainStale) out.push('Points or the takeoff spot moved since the ground heights were worked out. Re-apply heights (or change a setting to re-plan).');
-    else if (s.terrain && state.plan?.goal !== 'orbit' && state.waypoints.every(w => w.ground === undefined)) out.push('Terrain following is on but ground heights have not been worked out yet.');
+    if (state.terrainStale) out.push('Points or takeoff moved since heights were set. Re-apply heights.');
+    else if (s.terrain && state.plan?.goal !== 'orbit' && state.waypoints.every(w => w.ground === undefined)) out.push('Terrain follow is on but heights aren\'t worked out yet.');
   }
   for (const a of state.site.airspaceBlock || []) {
-    out.push(`Airspace: the ceiling here is ${a.ceiling} ft, below your flight height. Lower the height or get authorisation.`);
+    out.push(`Airspace ceiling ${a.ceiling} ft is below your height. Lower it or get authorisation.`);
     break;
   }
   return { list: out, checklist: c };
@@ -80,8 +80,8 @@ function missionRows(missions, withSelect) {
       <div class="mission-progress">
         <label class="check small"><input type="checkbox" data-flown="${m.index}" ${m.flown ? 'checked' : ''}> Flown</label>
         ${m.flown ? '' : m.resumedFrom
-          ? `<button class="link" data-unresume="${m.index}">Fly the whole mission again</button>`
-          : `<button class="link" data-resume="${m.index}" title="The flight was cut short: make a mission of the part that is left">Stopped early? Resume…</button>`}
+          ? `<button class="link" data-unresume="${m.index}" title="Fly the whole mission again">Reset</button>`
+          : `<button class="link" data-resume="${m.index}" title="Stopped early? Make a mission of the part that is left">Resume…</button>`}
       </div>
       ${resumeOpen === m.index && !m.flown ? resumeForm(m) : ''}
     </div>`;
@@ -92,10 +92,9 @@ function resumeForm(m) {
   const sel = state.selected - m.fullStart;
   const guess = sel >= 0 && sel < m.fullCount ? sel + 1 : '';
   return `<div class="card resume-form">
-    <label>Last waypoint it reached (the number DJI Fly showed, 1–${m.fullCount})
+    <label title="The waypoint number DJI Fly showed, 1–${m.fullCount}. The new mission starts there and re-takes its photo. Take off from the same H.">Last waypoint reached
       <input type="number" id="resumeAt" min="2" max="${m.fullCount}" step="1" value="${guess}" placeholder="or tap the waypoint on the map"></label>
-    <p class="small muted">The new mission starts at that waypoint, so its photo is taken again for overlap. Take off from the same spot (the H): heights are measured from there.</p>
-    <div class="row"><button class="primary" id="btnResumeGo">Make a mission of the rest</button><button id="btnResumeCancel">Cancel</button></div>
+    <div class="row"><button class="primary" id="btnResumeGo">Resume from here</button><button id="btnResumeCancel">Cancel</button></div>
   </div>`;
 }
 
@@ -105,39 +104,44 @@ function progressHtml(missions) {
   const left = missions.filter(m => !m.flown);
   return `<p class="small progress-line"><b>${flown} of ${missions.length} mission${missions.length > 1 ? 's' : ''} flown.</b> ` +
     (left.length ? `Next: mission ${left[0].index + 1}${left[0].resumedFrom ? ` (the rest, from waypoint ${left[0].resumedFrom + 1})` : ''}.`
-      : 'All done. Check the photos in step 7 before you leave the site.') + '</p>';
+      : 'All done. Check photos before you leave.') + '</p>';
 }
 
 function timerNotice() {
   const p = state.plan;
   return p?.captureMode === 'timer'
-    ? `<div class="notice"><b>Before starting each mission, set DJI Fly to Timed Shot every ${p.interval} s and start it when the mission starts.</b> The mission only flies the lines; the camera timer takes the photos.</div>` : '';
+    ? `<div class="notice"><b>Set Timed Shot to ${p.interval} s and start it with each mission.</b></div>` : '';
 }
 
 function helperBlock(missions) {
   const h = state.helper;
   if (!h.installer) {
-    return `<div class="card"><p class="small"><b>The GridFly helper is not running</b>, so GridFly can't copy missions to your controller by itself. ${h.helper ? 'It is running, but direct install only works on Windows.' : 'Start <b>GridFly.exe</b> (or double-click <code>start.bat</code>) and use the address it opens, or'} download the files and copy them over by hand:</p>
+    return `<div class="card"><div class="row"><span class="small"><b>Helper off</b>${h.helper ? ' (USB install is Windows only)' : ''}</span><button id="btnKmzAll" class="primary">Download KMZ</button></div>
+      <details><summary class="small">Manual install</summary>
+      ${h.helper ? '' : '<p class="small">For one-tap install, run <b>GridFly.exe</b> (or <code>start.bat</code>) and use the address it opens.</p>'}
       ${steps([
-        'In DJI Fly, make a throwaway waypoint mission (two points) and save it. Make one for each mission below.',
-        'Connect the controller (or phone) to your computer with USB. On a phone choose <i>File transfer</i>.',
-        'Copy each KMZ to <code>Android/data/dji.go.v5/files/waypoint/&lt;ID&gt;/</code> and rename it to <code>&lt;ID&gt;.kmz</code>, replacing the placeholder.',
-        'Reopen DJI Fly and check each mission before flying.'])}</div>${progressHtml(missions)}${missionRows(missions, false)}`;
+        'In DJI Fly, save one 2-point mission per battery.',
+        'Connect by USB. On a phone choose <i>File transfer</i>.',
+        'Copy each KMZ to <code>Android/data/dji.go.v5/files/waypoint/&lt;ID&gt;/</code> as <code>&lt;ID&gt;.kmz</code>.',
+        'Reopen DJI Fly and check each mission.'])}</details></div>${progressHtml(missions)}${missionRows(missions, false)}`;
   }
   const hasCtl = state.controllers.length > 0;
-  return `<div class="card"><p class="small"><b>Helper running.</b> In DJI Fly, save ${missions.length} placeholder waypoint mission${missions.length > 1 ? 's' : ''} (two points each), close DJI Fly, connect the controller${settings().controller === 'rcn-android' ? ' (the phone, in <i>File transfer</i> mode)' : ''} to this computer by USB, then scan.</p>
-    <div class="row"><button id="btnScan" class="${hasCtl ? '' : 'primary'}">Scan for controller</button></div>
+  return `<div class="card">${steps([
+      `Save ${missions.length} placeholder mission${missions.length > 1 ? 's' : ''} in DJI Fly`,
+      'Close DJI Fly',
+      `Connect USB${settings().controller === 'rcn-android' ? ' (<i>File transfer</i>)' : ''}`])}
+    <div class="row"><button id="btnScan" class="${hasCtl ? '' : 'primary'}">Scan</button></div>
     <div id="controllerList">${controllersHtml()}</div></div>
     ${progressHtml(missions)}${missionRows(missions, true)}
-    ${h.experimentalCreate ? `<label class="check" title="Untested: asks the helper to make new mission folders on the controller. DJI Fly may not show them."><input id="expCreate" type="checkbox" ${experimental ? 'checked' : ''}> Experimental: create new mission slots (no placeholder needed). Untested, may not work.</label>` : ''}
-    <div class="row"><button id="btnInstall" class="primary" ${canInstall(missions) ? '' : 'disabled'}>Install to controller</button>
-      <span class="small muted">${canInstall(missions) ? 'The original files are backed up first.' : hasCtl ? 'Pick a placeholder for at least one mission.' : 'Scan for your controller first.'}</span></div>
+    ${h.experimentalCreate && !state.easy ? `<label class="check" title="Untested: asks the helper to make new mission folders on the controller. DJI Fly may not show them."><input id="expCreate" type="checkbox" ${experimental ? 'checked' : ''}> Create new mission slots (experimental)</label>` : ''}
+    <div class="row"><button id="btnInstall" class="primary" ${canInstall(missions) ? '' : 'disabled'}>Install</button>
+      <span class="small muted">${canInstall(missions) ? 'Originals are backed up first.' : hasCtl ? 'Pick a placeholder.' : 'Scan first.'}</span></div>
     <div id="installResults">${results.map(r => `<div class="card small">${r}</div>`).join('')}</div>
     <details><summary>Backups &amp; restore</summary><div id="backupBox">${backupsHtml()}</div></details>`;
 }
 
 function controllersHtml() {
-  if (!state.controllers.length) return state.scanned ? '<p class="small">No DJI Fly waypoint folder found. Check the controller is on and connected (a phone must be in <i>File transfer</i> mode), that DJI Fly is closed, and that you have saved at least one waypoint mission in DJI Fly.</p>' : '';
+  if (!state.controllers.length) return state.scanned ? '<p class="small">No DJI Fly missions found. Check it\'s connected (phone: <i>File transfer</i>), DJI Fly is closed and one mission is saved.</p>' : '';
   return state.controllers.map((c, ci) => `<div class="controller"><b>${esc(c.device)}</b> <span class="muted">${esc(c.storage)}</span>
     <table>${c.missions.map(m => `<tr><td><code>${m.id.slice(0, 8)}…</code></td><td>${m.modified ? new Date(m.modified).toLocaleString() : ''}</td>
       <td><button class="link" data-show="${ci}|${m.id}" title="Download this mission from the controller and outline it on the map">Show on map</button></td></tr>`).join('') || '<tr><td>No saved missions</td></tr>'}</table></div>`).join('') +
@@ -147,7 +151,7 @@ function controllersHtml() {
 function backupsHtml() {
   if (!state.helper.installer) return '';
   if (!backups) return '<button id="btnBackups">Show backups</button>';
-  if (!backups.length) return '<p class="small muted">No backups yet. One is made every time you install.</p>';
+  if (!backups.length) return '<p class="small muted">No backups yet. One is made on every install.</p>';
   const slots = slotsOf();
   return `<table class="small">${backups.slice(0, 12).map((b, i) => `<tr><td>${esc(new Date(b.created).toLocaleString())}</td><td><code>${esc(String(b.mission).slice(0, 8))}</code></td>
     <td>${slots.length ? `<select data-bslot="${i}">${slots.map(s => `<option value="${s.key}" ${s.id === b.mission ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select> <button data-restore="${i}">Restore</button>` : '<span class="muted">scan first</span>'}</td></tr>`).join('')}</table>`;
@@ -157,21 +161,21 @@ const canInstall = missions => !busy && Object.entries(state.targets).some(([k, 
 
 function deployHtml(missions) {
   const c = settings().controller;
-  if (!missions.length) return '<p class="muted">Plan your mission first (steps 2 to 4). Then the instructions for your controller appear here.</p>';
-  const head = `<p class="small muted">Your controller: <b>${esc(CONTROLLERS[c] || c)}</b>. You can change it in step 1.</p>${timerNotice()}`;
+  if (!missions.length) return '<p class="muted">Plan a mission first.</p>';
+  const head = `<button class="link small ctl-chip" data-go-drone title="Change controller">${esc(CONTROLLERS[c] || c)} · change</button>${timerNotice()}`;
   if (HELPER_CONTROLLERS.includes(c)) return head + helperBlock(missions);
   if (c === 'rc') {
-    return head + `<div class="card"><p class="small">The standard DJI RC can't be reached over USB from a computer, so GridFly packs the files for a <b>microSD card</b>.</p>
-      <div class="row"><button id="btnSd" class="primary">Download microSD package</button></div>${readmeSteps(missions)}</div>${progressHtml(missions)}${missionRows(missions, false)}`;
+    return head + `<div class="card"><div class="row"><button id="btnSd" class="primary">Download microSD package</button></div><details><summary class="small">Steps</summary>${readmeSteps(missions)}</details></div>${progressHtml(missions)}${missionRows(missions, false)}`;
   }
-  return head + `<div class="card"><p class="small">With an iPhone, copy the files over with the <b>Files</b> app. The exact folder names can differ between DJI Fly versions; if you don't see these, look inside the DJI Fly folder for the one holding your saved waypoint missions.</p>
+  return head + `<div class="card">
     <div class="row"><button id="btnKmzAll" class="primary">Download KMZ${missions.length > 1 ? ' files' : ''}</button></div>
     ${steps([
-      'In DJI Fly, save a throwaway waypoint mission (two points) for each mission below.',
-      'Download the KMZ file(s) on the iPhone (they land in Files, Downloads), or send them over with AirDrop.',
-      'Open the <b>Files</b> app, then <b>On My iPhone</b>, then <b>DJI Fly</b>, and open its <i>wayline</i> / <i>waypoint</i> folder. Open the folder of your throwaway mission.',
-      'Replace the KMZ inside with yours and give it exactly the old file name.',
-      'Fully close DJI Fly (swipe it away) and reopen it. Open the mission and check it before flying.'])}</div>${progressHtml(missions)}${missionRows(missions, false)}`;
+      'In DJI Fly, save one 2-point mission per battery.',
+      'Download the KMZ, or AirDrop it.',
+      'Files › On My iPad (or iPhone) › <b>DJI Fly</b> › <i>wayline</i>.',
+      'Replace the placeholder KMZ, keep its name.',
+      'Force-close DJI Fly, reopen, check the mission.'])}
+    <p class="small muted">Folder names can differ between DJI Fly versions.</p></div>${progressHtml(missions)}${missionRows(missions, false)}`;
 }
 
 function render() {
@@ -179,7 +183,7 @@ function render() {
   const { list, checklist } = blockers();
   const ready = missions.length > 0 && list.length === 0 && checklist.ready;
   $('readyBanner').innerHTML = !missions.length ? ''
-    : ready ? '<div class="ready ok"><b>Ready to fly</b><span>Your mission is planned and nothing is blocking. Work through the checklist at the site.</span></div>'
+    : ready ? '<div class="ready ok"><b>Ready to fly</b></div>'
       : `<div class="ready no"><b>Not ready yet</b><ul>${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
   $('deployBody').innerHTML = deployHtml(missions);
   $('checklistBox').innerHTML = missions.length ? checklistHtml(checklist) : '';
@@ -207,10 +211,10 @@ function wire(missions) {
   on1('btnResumeGo', () => {
     const m = missions[resumeOpen];
     const n = Math.round(+$('resumeAt').value);
-    if (!m || !(n >= 2 && n <= m.fullCount)) return toast(`Enter a waypoint number from 2 to ${m?.fullCount}. (At 1 nothing was flown yet: fly the whole mission again.)`, 6000);
+    if (!m || !(n >= 2 && n <= m.fullCount)) return toast(`Enter 2 to ${m?.fullCount}. At 1, just fly it again.`, 5000);
     resumeOpen = null;
     setResume(m.index, n - 1);
-    toast(`Mission ${m.index + 1} now starts at waypoint ${n}. Install or download it again before flying.`, 6000);
+    toast(`Mission ${m.index + 1} starts at waypoint ${n}. Install it again.`, 5000);
   });
   body.querySelectorAll('[data-target]').forEach(sel => sel.onchange = () => { state.targets[sel.dataset.target] = sel.value; render(); });
   on1('btnScan', scan);
@@ -222,6 +226,7 @@ function wire(missions) {
     download(await microSdPackage(fs.map(f => ({ blob: f.blob })), { baseName: (state.fileName || 'gridfly').replace(/\.kmz$/i, '') }), 'GridFly-microSD.zip');
   });
   on1('btnKmzAll', async () => { for (const f of await files()) { download(f.blob, f.name); await new Promise(r => setTimeout(r, 500)); } });
+  body.querySelectorAll('[data-go-drone]').forEach(b => b.onclick = () => { emit('goStep', 1); $('controller').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   body.querySelectorAll('[data-show]').forEach(b => b.onclick = () => showOnMap(b.dataset.show));
   body.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => restore(+b.dataset.restore));
   if ($('expCreate')) $('expCreate').onchange = e => { experimental = e.target.checked; render(); };
@@ -232,7 +237,7 @@ function wire(missions) {
 async function scan() {
   const btn = $('btnScan');
   btn.disabled = true;
-  $('controllerList').innerHTML = '<p class="muted small">Scanning USB devices… (this can take a few seconds)</p>';
+  $('controllerList').innerHTML = '<p class="muted small">Scanning…</p>';
   try {
     state.controllers = await helper.listControllers();
     state.scanned = true;
@@ -257,7 +262,7 @@ async function showOnMap(key) {
     L.polyline(pts, { color: '#f72585', weight: 3, dashArray: '6 6' }).addTo(layers.preview);
     pts.forEach(p => L.circleMarker(p, { radius: 4, color: '#f72585', fillOpacity: 1 }).addTo(layers.preview));
     fitTo(res.waypoints);
-    toast(`Outlined ${res.waypoints.length} points of ${id.slice(0, 8)} on the map (pink).`);
+    toast(`${res.waypoints.length} points outlined in pink.`);
   } catch (e) { toast('Could not read mission: ' + e.message, 6000); }
 }
 
@@ -321,7 +326,7 @@ async function restore(i) {
 function printChecklist() {
   const html = checklistHtml(buildChecklist(checklistCtx()));
   const w = window.open('', '_blank');
-  if (!w) return toast('Your browser blocked the print window. Allow pop-ups for this page and try again.', 6000);
+  if (!w) return toast('Pop-up blocked. Allow pop-ups and retry.', 5000);
   w.document.write(`<!doctype html><meta charset="utf-8"><title>GridFly pre-flight checklist</title><body style="margin:1.5em">${html}</body>`);
   w.document.close();
   w.focus();
@@ -333,7 +338,7 @@ async function copyChecklist() {
   try { await navigator.clipboard.writeText(text); toast('Checklist copied.'); } catch {
     const t = document.createElement('textarea');
     t.value = text; document.body.appendChild(t); t.select();
-    try { document.execCommand('copy'); toast('Checklist copied.'); } catch { toast('Could not copy. Use Print instead.'); }
+    try { document.execCommand('copy'); toast('Checklist copied.'); } catch { toast('Copy failed. Try Print.'); }
     t.remove();
   }
 }

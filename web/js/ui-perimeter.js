@@ -124,7 +124,7 @@ function save() {
   cur.flights = flights;
   const pack = p => [+p.lat.toFixed(7), +p.lon.toFixed(7), p.t ?? null];
   if (!setPref('perimeterLast', { ...cur, flights: flights.map(f => ({ ...f, track: f.track.map(pack) })), edited: cur.edited?.map(pack) || null })) {
-    toast('This device is out of storage space, so the flights will not be kept if you close GridFly.', 6000);
+    toast('Storage full: flights won\'t be kept after closing.', 6000);
   }
 }
 
@@ -166,32 +166,32 @@ function render() {
   const t = firstTime();
   const joinM = r.joins.reduce((s, j) => s + j.lengthM, 0);
   const head = r.ring
-    ? `<div class="ready ${joinM > 0.05 * r.lengthM ? 'mid' : 'ok'}"><b>${fmtNum(r.areaM2 / ACRE_M2)} acres${joinM >= 1 ? ' (approx.)' : ''}</b><span>${fmtNum(r.areaM2 / 10000)} ha · perimeter ${fmtDist(r.lengthM)}${t != null ? ' · flown ' + esc(fmtStamp(t)) : ''}</span></div>`
+    ? `<div class="ready ${joinM > 0.05 * r.lengthM ? 'mid' : 'ok'}" title="Follows where the drone flew, not a ground survey"><b>${fmtNum(r.areaM2 / ACRE_M2)} acres${joinM >= 1 ? ' (approx.)' : ''}</b><span>${fmtNum(r.areaM2 / 10000)} ha · perimeter ${fmtDist(r.lengthM)}${t != null ? ' · flown ' + esc(fmtStamp(t)) : ''}</span></div>`
     : `<div class="ready ok"><b>${fmtDist(r.flownM)} of fire line</b><span>${r.edges.length} flight${r.edges.length === 1 ? '' : 's'}${t != null ? ' · from ' + esc(fmtStamp(t)) : ''}</span></div>`;
   const note = r.ring
-    ? cur.edited ? `You edited the shape by hand. The flown fire edge is still exported as lines, unchanged${joinM >= 1 ? ', and the gaps nobody flew are still marked' : ''}.`
-      : joinM >= 1 ? `${r.joins.length} gap${r.joins.length > 1 ? 's' : ''} that nobody flew (${fmtDist(joinM)} in all) ${r.joins.length > 1 ? 'are' : 'is'} closed with straight lines, shown dashed orange. The KML marks them "not flown". Drag the corners to follow the fire where you know it.`
-      : 'The flights close into one loop round the fire.'
-    : 'Each flight is exported as a line along the edge you flew. Choose Perimeter to close them into a shape with acres.';
+    ? cur.edited ? 'Hand-edited · flown edges export unchanged'
+      : joinM >= 1 ? `${r.joins.length} gap${r.joins.length > 1 ? 's' : ''} (${fmtDist(joinM)}) closed with dashed lines · marked not flown`
+      : 'Closed loop'
+    : '';
   box.innerHTML = `${head}
     <div class="seg2 per-mode" role="group" aria-label="Export as">
       <button data-mode="line" class="${cur.mode === 'line' ? 'active' : ''}" aria-pressed="${cur.mode === 'line'}" title="Only the edges you flew, as lines">Fire line</button>
       <button data-mode="perimeter" class="${cur.mode === 'perimeter' ? 'active' : ''}" aria-pressed="${cur.mode === 'perimeter'}" title="Close the flown edges into one shape and work out the acres">Perimeter</button>
     </div>
-    <p class="small">${esc(note)}</p>
-    ${r.ring ? `<div class="row">${editing ? '<button id="perEditDone" class="primary">Done editing</button>' : '<button id="perEdit" title="Drag corners, tap a corner to remove it, tap a small circle to add one">Edit shape</button>'}${cur.edited ? '<button id="perEditReset" class="link">Undo my edits</button>' : ''}</div>` : ''}
+    ${note ? `<p class="small">${esc(note)}</p>` : ''}
+    ${r.ring ? `<div class="row">${editing ? '<button id="perEditDone" class="primary">Done editing</button>' : '<button id="perEdit" title="Drag corners, tap a corner to remove it, tap a small circle to add one">Edit shape</button>'}${cur.edited ? '<button id="perEditReset" class="link">Reset shape</button>' : ''}</div>` : ''}
     <h3>Flights</h3>
     <div id="perFlights">${cur.flights.map((f, i) => flightRow(f, i)).join('')}</div>
-    <label class="check" id="perHillRow"${layerCovers('kyHillshade', boundsOf(cur.flights.flatMap(f => [f.track[0], f.track.at(-1)])) || { s: 0, n: 0, w: 0, e: 0 }) ? '' : ' hidden'}><input id="perHill" type="checkbox"${map.hasLayer(hillshade) ? ' checked' : ''}> Show the Kentucky LiDAR hillshade</label>
-    <label>Fire name<input id="perName" type="search" autocomplete="off" placeholder="for example Smith Fire" value="${esc(pref('perimeterName', ''))}"></label>
-    <label class="check"><input id="perTrack" type="checkbox"${pref('perimeterTrack', false) ? ' checked' : ''}> Also include the whole flights (trips out and back)</label>
+    <label class="check" id="perHillRow"${layerCovers('kyHillshade', boundsOf(cur.flights.flatMap(f => [f.track[0], f.track.at(-1)])) || { s: 0, n: 0, w: 0, e: 0 }) ? '' : ' hidden'}><input id="perHill" type="checkbox"${map.hasLayer(hillshade) ? ' checked' : ''}> Hillshade</label>
+    <label>Fire name<input id="perName" type="search" autocomplete="off" placeholder="Smith Fire" value="${esc(pref('perimeterName', ''))}"></label>
+    <label class="check"><input id="perTrack" type="checkbox"${pref('perimeterTrack', false) ? ' checked' : ''}> Include full tracks</label>
     <div class="row">
       <button id="perShare" class="primary" title="AirDrop, Messages, Mail, Save to Files and other apps">Share KML…</button>
       <button id="perSave" title="Save the KML to this device">Save KML</button>
     </div>
     <div class="row">
-      ${r.ring ? '<button id="perArea" title="Plan a photo-mapping flight over the burned area">Map this area</button>' : ''}
-      <button id="perClear" class="link">Remove all flights</button>
+      ${r.ring ? '<button id="perArea" title="Plan a photo-mapping flight over the burned area">Map area</button>' : ''}
+      <button id="perClear" class="link">Clear</button>
     </div>`;
   if (!canShareFiles()) { $('perShare').hidden = true; $('perSave').classList.add('primary'); }
   box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
@@ -210,7 +210,7 @@ function render() {
   $('perSave').onclick = () => exportKml(false);
   if ($('perArea')) $('perArea').onclick = useAsArea;
   $('perClear').onclick = () => {
-    if (!confirm('Remove all flights from the fire tool?')) return;
+    if (!confirm('Clear all flights?')) return;
     if (editing) stopEdit();
     cur = { flights: [], mode: 'line', edited: null }; save(); layer.clearLayers(); render();
   };
@@ -223,10 +223,10 @@ function flightRow(f, i) {
   return `<div class="per-flight${i === selFlight ? ' sel' : ''}" data-i="${i}">
     <div class="row between"><label class="check"><input type="checkbox" data-on="${i}"${f.on ? ' checked' : ''}> <b>${esc(f.name)}</b></label>
       <span class="small muted">${fmtDist(lenM)} of edge${f.auto.loop ? ' · full loop' : ''}</span></div>
-    <details data-trim="${i}"${i === selFlight && trimmed ? ' open' : ''}><summary class="small">Trim the trip out and back</summary>
-      <label class="small">Fire edge starts <span class="muted" data-lbl="s${i}"></span><input type="range" data-s="${i}" min="0" max="${n - 1}" value="${f.start}"></label>
-      <label class="small">Fire edge ends <span class="muted" data-lbl="e${i}"></span><input type="range" data-e="${i}" min="0" max="${n - 1}" value="${f.end}"></label>
-      <div class="row"><button class="link" data-reset="${i}">Back to GridFly's trim</button><button class="link" data-all="${i}">Use the whole flight</button><button class="link" data-rm="${i}">Remove this flight</button></div>
+    <details data-trim="${i}"${i === selFlight && trimmed ? ' open' : ''}><summary class="small">Trim</summary>
+      <label class="small">Start <span class="muted" data-lbl="s${i}"></span><input type="range" data-s="${i}" min="0" max="${n - 1}" value="${f.start}"></label>
+      <label class="small">End <span class="muted" data-lbl="e${i}"></span><input type="range" data-e="${i}" min="0" max="${n - 1}" value="${f.end}"></label>
+      <div class="row"><button class="link" data-reset="${i}">Auto trim</button><button class="link" data-all="${i}">Whole flight</button><button class="link" data-rm="${i}">Remove</button></div>
     </details>
   </div>`;
 }
@@ -240,7 +240,7 @@ function bindFlights() {
     box.querySelector(`[data-lbl="e${i}"]`).textContent = tx(f.end);
   };
   cur.flights.forEach((_, i) => lbl(i));
-  const changed = () => { if (cur.edited) { cur.edited = null; toast('Your edits to the shape were undone because the flights changed.', 5000); } };
+  const changed = () => { if (cur.edited) { cur.edited = null; toast('Shape edits reset: the flights changed.', 5000); } };
   box.querySelectorAll('[data-on]').forEach(c => c.onchange = () => { cur.flights[+c.dataset.on].on = c.checked; changed(); save(); render(); draw(); });
   box.querySelectorAll('[data-trim]').forEach(d => d.addEventListener('toggle', () => { if (d.open) { selFlight = +d.dataset.trim; draw(); } }));
   const slide = (attr, key) => box.querySelectorAll(`[data-${attr}]`).forEach(inp => {
@@ -380,7 +380,7 @@ async function exportKml(share) {
       return;
     } catch (e) {
       if (e.name === 'AbortError') return;
-      toast('Sharing did not work here, so the KML was saved instead.', 5000);
+      toast('Sharing failed, so the KML was saved.', 5000);
     }
   }
   await download(k.blob, k.file);
@@ -399,7 +399,7 @@ function useAsArea() {
   emit('render');
   emit('plan', { geometry: true });
   emit('fit', ring);
-  toast('The fire perimeter is now the area to map. Pick the quality in the panel.', 5000);
+  toast('Perimeter set as the area to map.');
 }
 
 // ---------- Start ----------
@@ -410,7 +410,15 @@ export function initPerimeter() {
   $('btnPerimeterClose').onclick = () => toggle(false);
   $('btnPerOpen').onclick = () => $('perFiles').click();
   $('perFiles').onchange = e => { openFiles(e.target.files); e.target.value = ''; };
-  $('perPhantom').href = PHANTOMHELP;
+  document.querySelectorAll('.perPhantom').forEach(a => { a.href = PHANTOMHELP; });
+  // "Where are my files?": one tab per device, opening on the last one used (iPad first).
+  const where = w => {
+    setPref('perimeterWhere', w);
+    document.querySelectorAll('[data-where]').forEach(b => b.classList.toggle('active', b.dataset.where === w));
+    document.querySelectorAll('[data-where-panel]').forEach(p => { p.hidden = p.dataset.wherePanel !== w; });
+  };
+  document.querySelectorAll('[data-where]').forEach(b => b.onclick = () => where(b.dataset.where));
+  where(pref('perimeterWhere', 'ipad'));
   const z = $('perimeter').querySelector('.dialog');
   ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); z.classList.add('over'); }));
   z.addEventListener('dragleave', () => z.classList.remove('over'));

@@ -35,7 +35,7 @@ async function quickMap() {
   const use = photoSet.photos.map((p, i) => ({ meta: p.meta, blurry: p.blurry, file: photoSet.files[i] })).filter(x => usablePhoto(x.meta));
   const sharp = use.filter(x => !x.blurry);
   const pick = sharp.length >= use.length * 0.6 ? sharp : use; // leave blurry ones out unless that drops too many
-  if (!pick.length) return toast('None of these photos can be placed on the map: they need GPS, a recorded height and the camera looking straight down.', 7000);
+  if (!pick.length) return toast('No usable photos: they need GPS, height and a straight-down camera.', 6000);
   const items = pick.map(x => ({ lat: x.meta.lat, lon: x.meta.lon, height: x.meta.relAlt, yaw: x.meta.gimbalYaw ?? x.meta.yaw ?? 0 }));
   const coarse = window.matchMedia?.('(pointer: coarse)').matches;
   // Never finer than the photos: their ground detail, in Mercator metres.
@@ -185,7 +185,7 @@ function upload(url, form, onProgress) {
 }
 
 async function odmSend() {
-  if (!photoSet?.files.length) return toast('Check your photos first (above), then send them.');
+  if (!photoSet?.files.length) return toast('Check your photos first.');
   const base = odmBase(), q = odmQ();
   setPref('odmUrl', $('odmUrl').value.trim());
   odmSay('Connecting…', null);
@@ -193,7 +193,7 @@ async function odmSend() {
     const r = await fetch(`${base}/info${q}`);
     if (!r.ok) throw new Error(`the server answered ${r.status}`);
   } catch (e) {
-    return odmSay(`Could not reach NodeODM at <b>${esc(base)}</b> (${esc(e.message)}). Check it is running and allows requests from this page (CORS). If it does not, use <b>Download processing settings</b> and WebODM instead.`, null);
+    return odmSay(`Could not reach NodeODM at <b>${esc(base)}</b> (${esc(e.message)}). Check it's running and allows CORS, or use <b>ODM settings</b> with WebODM.`, null);
   }
   const form = new FormData();
   photoSet.files.forEach(f => form.append('images', f, f.name));
@@ -230,7 +230,7 @@ function watchTask(base, uuid) {
         $('btnOdmStop').hidden = true;
         return;
       }
-      odmSay(`Processing on NodeODM: ${what}, ${Math.round(info.progress || 0)}%. You can close this panel; GridFly keeps watching while the app is open.`, info.progress || 0);
+      odmSay(`Processing on NodeODM: ${what}, ${Math.round(info.progress || 0)}%. Keeps watching while GridFly is open.`, info.progress || 0);
     } catch (e) {
       odmSay(`Lost touch with NodeODM (${esc(e.message)}). Retrying…`, null);
     }
