@@ -10,13 +10,16 @@ import { $, state, areaList, keepoutList, on, emit, toast, esc, debounce, setPre
 import { settings, saveSettings, generate, applyHeights, computeMissions, missionsForAlt, missingInput, geometryReady, photoEstimate, currentAngle } from './plan.js';
 import { startTool, setMode } from './ui-map.js';
 
-const STEPS = ['Drone', 'Where', 'Goal', 'Quality', 'Site check', 'Install', 'Photos & map'];
+const STEPS = ['Drone', 'Area', 'Goal', 'Quality', 'Site', 'Install', 'Photos'];
 // The seven steps fall into three phases: at home (plan), before the flight (prepare) and after it.
 const PHASES = [
-  { name: 'Plan', steps: [1, 2, 3, 4], idle: 'Area, goal, quality' },
-  { name: 'Prepare', steps: [5, 6], idle: 'Site check, install' },
-  { name: 'Fly back', steps: [7], idle: 'Photos and map' },
+  { name: 'Plan', steps: [1, 2, 3, 4] },
+  { name: 'Prepare', steps: [5, 6] },
+  { name: 'After', steps: [7] },
 ];
+// After the first run the drone and controller sit on a chip on the mission card, so guided mode starts at Area.
+const droneSet = () => pref('droneSet', false);
+const firstStep = () => droneSet() ? 2 : 1;
 // Inputs that change the generated waypoints.
 export const PLAN_IDS = ['camera', 'camW', 'camH', 'camF', 'camPx', 'alt', 'speed', 'front', 'side', 'angle', 'overshoot', 'margin', 'marginAuto',
   'gimbal', 'terrain', 'densify', 'tol', 'captureMode', 'crosshatch', 'oblique', 'orbitRadius', 'bldgHeight', 'corridorWidth',
@@ -25,9 +28,9 @@ export const PLAN_IDS = ['camera', 'camW', 'camH', 'camF', 'camPx', 'alt', 'spee
 const anyGeometry = () => areaList().length > 0 || !!state.center || state.line.length >= 2 || state.waypoints.length > 0;
 
 function canNext(n) {
-  if (n === 2 && !anyGeometry()) return 'Draw or choose your area on the map first.';
+  if (n === 2 && !anyGeometry()) return 'Draw an area first.';
   if (n === 3 && !state.waypoints.length && missingInput()) return missingInput();
-  if (n === 4 && !state.waypoints.length) return missingInput() || 'Your plan is being worked out…';
+  if (n === 4 && !state.waypoints.length) return missingInput() || 'Planning…';
   return '';
 }
 
@@ -44,6 +47,7 @@ export function setUi(easy) {
 
 export function goStep(n) {
   n = Math.max(1, Math.min(7, n));
+  if (state.step === 1 && n > 1 && !droneSet()) setPref('droneSet', true);
   if (n !== state.step && state.mode && state.mode !== 'add') setMode(null);
   state.step = n;
   document.querySelectorAll('.step').forEach(s => s.classList.toggle('cur', +s.dataset.step === n));
@@ -55,9 +59,9 @@ export function goStep(n) {
 }
 
 function buildNav() {
-  $('stepper').innerHTML = PHASES.map(p => `<button class="phase" data-go="${p.steps[0]}" title="${p.steps.map(n => `${n}. ${STEPS[n - 1]}`).join(', ')}">
+  $('stepper').innerHTML = PHASES.map(p => `<button class="phase" data-go="${p.steps[0]}" title="${p.steps.map(n => STEPS[n - 1]).join(', ')}">
     <b>${p.name}</b><small></small><span class="dots">${p.steps.map(n => `<i data-dot="${n}"></i>`).join('')}</span></button>`).join('');
-  $('stepper').onclick = e => { const b = e.target.closest('[data-go]'); if (b) goStep(+b.dataset.go); };
+  $('stepper').onclick = e => { const b = e.target.closest('[data-go]'); if (b) goStep(+b.dataset.go === 1 ? firstStep() : +b.dataset.go); };
   document.querySelectorAll('.step').forEach(sec => {
     const n = +sec.dataset.step;
     sec.insertAdjacentHTML('beforeend', `<div class="stepnav easy-only">
@@ -68,9 +72,17 @@ function buildNav() {
 
 // ---------- Goals and quality ----------
 
+const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const GOAL_ICONS = {
+  grid: ico('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 16h16M10 4v16M16 4v16"/>'),
+  '3d': ico('<path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/>'),
+  orbit: ico('<rect x="9" y="9" width="6" height="8"/><ellipse cx="12" cy="13" rx="9" ry="5" stroke-dasharray="3 3"/>'),
+  corridor: ico('<path d="M4 20C8 14 9 8 14 4M10 20c4-6 5-12 10-16"/>'),
+};
+
 function buildGoals() {
   $('goalCards').innerHTML = Object.entries(GOALS).map(([id, g]) =>
-    `<button class="goal" data-goal="${id}"><b>${esc(g.title)}</b><span>${esc(g.text)}</span></button>`).join('');
+    `<button class="goal" data-goal="${id}" title="${esc(g.text)}">${GOAL_ICONS[id] || ''}<b>${esc(g.title)}</b></button>`).join('');
   $('goalCards').onclick = e => { const b = e.target.closest('[data-goal]'); if (b) setGoal(b.dataset.goal); };
 }
 
@@ -119,32 +131,32 @@ function applyDetailTarget() {
   const box = $('targetGsd');
   if (box.value === '') return say('');
   const gsd = getGsd('targetGsd');
-  if (!(gsd > 0)) return say('Type a detail size above zero, for example 2 cm per pixel.');
+  if (!(gsd > 0)) return say('Enter a number above zero.');
   const r = solveForDetail(settings().cam, gsd, { step: altStep() });
   setLen('alt', r.alt);
   const got = gridMetrics(settings().cam, r.alt, 75, 65).gsd;
   say(r.clamped
-    ? `${fmtSmall(gsd, state.unit)} per pixel would need ${fmtLen(r.raw)}, which is ${r.clamped === 'low' ? 'lower' : 'higher'} than GridFly allows. Height set to ${fmtLen(r.alt)} instead, which gives about ${fmtSmall(got, state.unit)} per pixel.`
-    : `Height set to ${fmtLen(r.alt)} above the ground for about ${fmtSmall(got, state.unit)} per pixel. Overlap is unchanged.`);
+    ? `${fmtSmall(gsd, state.unit)}/px needs ${fmtLen(r.raw)}, too ${r.clamped === 'low' ? 'low' : 'high'}. Set to ${fmtLen(r.alt)} (${fmtSmall(got, state.unit)}/px).`
+    : `→ ${fmtLen(r.alt)} (${fmtSmall(got, state.unit)}/px)`);
   setHeightFromTarget();
 }
 
 function applyBatteryTarget() {
   const n = Math.floor(+$('targetBatteries').value);
   if ($('targetBatteries').value === '') return say('');
-  if (!(n >= 1)) return say('Type how many batteries you have, for example 3.');
-  if (!geometryReady()) return say('Draw your area first, then GridFly can work out the height.');
+  if (!(n >= 1)) return say('Enter 1 or more.');
+  if (!geometryReady()) return say('Draw an area first.');
   say('Working it out…');
   setTimeout(() => {
     const r = solveForBatteries(n, missionsForAlt, { step: altStep() });
-    const plural = k => `${k} ${k === 1 ? 'mission' : 'missions'}`;
+    const plural = k => `${k} ${k === 1 ? 'battery' : 'batteries'}`;
     if (!r.fits) {
       return say(Number.isFinite(r.missions)
-        ? `Even at ${fmtLen(r.alt)}, about the highest you may legally fly in most places, this area needs ${plural(r.missions)}, more than the ${n} you have. The height was left as it was. Try a smaller area, less overlap, or a longer time per battery in Advanced.`
-        : 'This area is too big to plan. Try a smaller area.');
+        ? `Needs ${plural(r.missions)} even at ${fmtLen(r.alt)}. Shrink the area or raise Min/battery (All view).`
+        : 'Area too big to plan.');
     }
     setLen('alt', r.alt);
-    say(`Lowest height that fits in ${plural(n)}: ${fmtLen(r.alt)} above the ground (${r.missions === n ? 'uses every battery' : `needs ${plural(r.missions)}`}).`);
+    say(`→ ${fmtLen(r.alt)} fits ${plural(r.missions)}`);
     setHeightFromTarget();
   }, 30);
 }
@@ -157,36 +169,12 @@ function areaText() {
   if (areas.length) {
     const a = netAreaM2(areas, holes);
     const what = areas.length > 1 ? `${areas.length} areas` : `${areas[0].length} corners`;
-    const less = holes.length ? `, after taking out ${holes.length} keep-out zone${holes.length > 1 ? 's' : ''}` : '';
-    parts.push(`Area <b>${fmtArea(a)}</b> (${what}${less}). Drag the corners to adjust, click the small circles to add a corner, tap a corner to remove it.` +
-      (areas.length > 1 ? ' Areas are flown nearest to your takeoff point first; areas that overlap are flown twice.' : ''));
+    const less = holes.length ? ` · ${holes.length} keep-out` : '';
+    parts.push(`<b>${fmtArea(a)}</b> · ${what}${less}`);
   }
-  if (holes.length) parts.push('<b>Keep-out zones</b> (red) are flat on the map, not height limits. The route goes round them, but the takeoff and return flights are not planned around them: you fly the takeoff, and Return to Home flies straight back.');
-  if (state.line.length >= 2) parts.push(`Line of <b>${fmtDist(pathLength(state.line))}</b> with ${state.line.length} points.`);
-  if (state.center) parts.push('Orbit centre set. Drag it to move.');
-  return parts.join('<br>') || 'Search for your site above, then pick a tool to mark the area.';
-}
-
-function renderResult() {
-  const box = $('plainResult');
-  const wps = state.waypoints;
-  if (!wps.length) {
-    box.innerHTML = `<p class="muted">${esc(missingInput() || 'Working out your plan…')}</p>`;
-    return;
-  }
-  const s = settings(), missions = computeMissions(), p = state.plan;
-  const gsd = p?.gsd ?? gridMetrics(s.cam, s.alt, s.front, s.side).gsd;
-  const total = missions.reduce((a, m) => a + m.time, 0);
-  const rows = [
-    ['Detail', detailWords(gsd, state.unit)],
-    ['Photos', `${photoEstimate(missions)}${p?.captureMode === 'timer' ? ' (timer)' : ''}`],
-    ['Flight time', `${fmtTime(total)} at ${fmtSpeed(p?.speed ?? s.speed)}`],
-    ['Batteries', `${missions.length} (one per mission) + 1 spare`],
-    ['Missions', missions.length],
-    ...(state.launches?.length ? [['Launch points', `${state.launches.length} (L1 to L${state.launches.length} on the map)`]] : []),
-    ['Flying height', p?.goal === 'orbit' ? `${fmtLen(Math.min(...wps.map(w => w.height)))} to ${fmtLen(Math.max(...wps.map(w => w.height)))} above takeoff` : `${fmtLen(s.alt)} above the ground`],
-  ];
-  box.innerHTML = `<dl class="stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  if (state.line.length >= 2) parts.push(`Line <b>${fmtDist(pathLength(state.line))}</b> · ${state.line.length} points`);
+  if (state.center) parts.push('Orbit point set');
+  return parts.join('<br>');
 }
 
 function renderNotices() {
@@ -194,13 +182,11 @@ function renderNotices() {
   const timer = p?.captureMode === 'timer';
   $('timerNotice').hidden = !timer;
   if (timer) {
-    $('timerNotice').innerHTML = `<b>Before starting each mission set DJI Fly to Timed Shot every ${p.interval} s and start it when the mission starts.</b>` +
-      (p.recommendedTimer ? '<br>GridFly chose this automatically because a photo at every waypoint would need a lot of missions.' : '');
+    $('timerNotice').innerHTML = `<span class="pill ok">Timer · ${p.interval} s</span>` + (p.recommendedTimer ? ' <span class="small muted">chosen for this big plan</span>' : '');
   }
   const tip = p?.tip && !timer;
-  $('captureNote').textContent = tip ? 'This plan is big. Timer photos would need far fewer waypoints.'
-    : s.captureMode === 'auto' && p && !timer ? 'Automatic: a photo at every waypoint, unless the plan gets very large.'
-    : (state.goal === '3d' && s.oblique && s.captureMode !== 'waypoint') ? 'Angled passes always use a photo at every waypoint.' : '';
+  $('captureNote').textContent = tip ? 'Big plan: Timer needs far fewer waypoints.'
+    : (state.goal === '3d' && s.oblique && s.captureMode !== 'waypoint') ? 'Oblique passes always use Waypoint photos.' : '';
 }
 
 export function renderWizard() {
@@ -212,33 +198,30 @@ export function renderWizard() {
   $('qualityName').textContent = lvl >= 0 ? QUALITY[lvl].label : 'Custom';
   if (lvl >= 0) $('quality').value = lvl;
   const gm = gridMetrics(s.cam, s.alt, s.front, s.side);
-  $('qualityInfo').textContent = `${fmtLen(s.alt)} high · ${fmtSmall(gm.gsd, state.unit)} per pixel · ${s.front}/${s.side}% overlap`;
+  $('qualityInfo').textContent = `${fmtLen(s.alt)} · ${fmtSmall(gm.gsd, state.unit)}/px · ${s.front}/${s.side}%`;
   $('maxRange').disabled = !s.rangeSplit;
   const nl = state.launches?.length;
   $('rangeNote').textContent = !s.rangeSplit ? '' : nl
-    ? `This area is split into ${nl} zones, each flown from its own launch point (L1 to L${nl} on the map). Drag them to places you can reach.`
-    : state.waypoints.length && state.generated ? `The whole plan stays within ${fmtLen(s.maxRange)} of the takeoff point.` : '';
+    ? `${nl} zones · drag L1–L${nl} to reachable spots`
+    : state.waypoints.length && state.generated ? `All within ${fmtLen(s.maxRange)} of takeoff` : '';
   document.querySelectorAll('#dirSeg button').forEach(b => b.classList.toggle('active', b.dataset.dir === state.dir));
   $('angleWrap').hidden = state.dir !== 'custom';
   $('angleVal').textContent = `${currentAngle()}°`;
   $('areaInfo').innerHTML = areaText();
   $('controllerNote').textContent = {
-    rc: 'The standard DJI RC has no USB file access, so GridFly makes a microSD package for you.',
-    rc2: 'GridFly can copy missions straight onto this controller (needs the helper, Windows).',
-    'rcn-android': 'GridFly can copy missions onto the phone over USB (needs the helper, Windows).',
-    'rcn-ios': 'You will copy the files over with the iPhone Files app.',
+    rc: 'Installs via microSD.',
+    rc2: 'Installs over USB (Windows helper).',
+    'rcn-android': 'Installs over USB (Windows helper).',
+    'rcn-ios': 'Copy with the Files app.',
   }[s.controller] || '';
-  renderResult();
   renderNotices();
   $('btnGenerate').hidden = state.easy && !(state.waypoints.length && !state.generated && geometryReady());
-  $('btnGenerate').textContent = state.easy ? 'Re-plan (discard my hand edits)' : 'Generate flight plan';
+  $('btnGenerate').textContent = 'Re-plan';
 
   document.querySelectorAll('#stepper .phase').forEach((b, k) => {
     const p = PHASES[k], cur = p.steps.includes(state.step);
     b.classList.toggle('cur', cur);
-    b.querySelector('small').textContent = cur
-      ? (p.steps.length > 1 ? `${p.steps.indexOf(state.step) + 1} of ${p.steps.length} · ${STEPS[state.step - 1]}` : STEPS[state.step - 1])
-      : p.idle;
+    b.querySelector('small').textContent = cur ? STEPS[state.step - 1] : '';
     b.querySelectorAll('[data-dot]').forEach(d => {
       const n = +d.dataset.dot;
       d.classList.toggle('cur', n === state.step);
@@ -247,6 +230,8 @@ export function renderWizard() {
   });
   document.querySelectorAll('.step').forEach(sec => {
     const n = +sec.dataset.step, why = canNext(n), next = sec.querySelector('[data-nav="1"]');
+    const back = sec.querySelector('[data-nav="-1"]');
+    if (back) back.hidden = n === 2 && droneSet();
     if (next) next.disabled = !!why;
     const w = sec.querySelector('.why');
     if (w) w.textContent = why;
@@ -290,7 +275,7 @@ export function initWizard() {
   });
   $('angle').oninput = () => { $('angleVal').textContent = `${$('angle').value}°`; };
   $('angle').onchange = () => { saveSettings(); emit('plan', { geometry: true }); };
-  $('btnGenerate').onclick = () => generate();
+  $('btnGenerate').onclick = () => { if (state.easy && !confirm('Re-plan and discard your hand edits?')) return; generate(); };
 
   on('render', renderWizard);
   on('goal', () => { applyQuality(qualityLevel()); renderWizard(); });
@@ -301,6 +286,6 @@ export function initWizard() {
     if (typeof ui.easy === 'boolean' && ui.easy !== state.easy) setUi(ui.easy);
   });
 
-  state.step = pref('step', 1);
+  state.step = Math.max(firstStep(), pref('step', 1));
   setUi(pref('easy', true));
 }

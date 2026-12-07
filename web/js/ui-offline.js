@@ -55,16 +55,16 @@ async function renderStatus() {
   if (!box) return;
   const lines = [];
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
-    lines.push('<span class="pill bad">Not available</span> Offline use needs GridFly to be opened from an <b>https://</b> address (or localhost) in a current browser.');
+    lines.push('<span class="pill bad">Not available</span> Needs an https:// address.');
   } else if (navigator.serviceWorker.controller) {
-    lines.push('<span class="pill good">Ready</span> The app itself works with no signal on this device.');
+    lines.push('<span class="pill good">Ready</span> App works offline.');
   } else {
-    lines.push('<span class="pill ok">Getting ready</span> The app is being saved on this device. Reload once with signal to finish.');
+    lines.push('<span class="pill ok">Getting ready</span> Reload once with signal.');
   }
   if (!isStandalone()) {
-    if (installPrompt) lines.push('<button id="btnInstallApp" class="primary">Install GridFly as an app</button>');
-    else if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) lines.push('To install on iPhone or iPad: tap <b>Share</b>, then <b>Add to Home Screen</b>.');
-    else lines.push('Tip: install GridFly from your browser menu (<b>Install app</b> or <b>Add to Home screen</b>) so it opens like an app, even with no signal.');
+    if (installPrompt) lines.push('<button id="btnInstallApp" class="primary">Install app</button>');
+    else if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) lines.push('Install: <b>Share</b> › <b>Add to Home Screen</b>');
+    else lines.push('Install: browser menu › <b>Install app</b>');
   }
   box.innerHTML = lines.map(l => `<p class="small">${l}</p>`).join('');
   const b = $('btnInstallApp');
@@ -76,8 +76,8 @@ async function renderStorage() {
   if (!navigator.storage?.estimate) { el.textContent = ''; return; }
   const { usage = 0, quota = 0 } = await navigator.storage.estimate();
   const persisted = await navigator.storage.persisted?.().catch(() => false);
-  el.textContent = `Using ${fmtBytes(usage)} of storage on this device` + (quota ? ` (about ${fmtBytes(quota)} available)` : '') + '. ' +
-    (persisted ? 'The browser has agreed to keep it.' : 'The browser may clear saved maps if the device runs low on space.');
+  el.textContent = `${fmtBytes(usage)} used` + (quota ? ` of ${fmtBytes(quota)}` : '');
+  el.title = persisted ? 'The browser will keep it.' : 'The browser may clear saved maps if the device runs low on space.';
 }
 
 // ---------- What to save ----------
@@ -120,8 +120,8 @@ function renderPlanner() {
   const tooBig = !opts.length;
   const zoomedOut = !t.hasArea && t.zoom < 11;
   $('offAreaInfo').innerHTML = tooBig || zoomedOut
-    ? `<p class="bad-note">${t.hasArea ? 'Your area is too large to save in one go. Save it in parts: zoom in on one part at a time, clear the area, and save what is on screen.' : 'Zoom in on the place you are going (or draw your area) first; the whole map on screen is too large to save.'}</p>`
-    : `<p class="small">Saves <b>${t.what}</b>${t.hasArea ? ' plus a margin around it' : ''}: satellite imagery${extraLayers(t.bounds).length ? ' and the Kentucky LiDAR hillshade' : ''}, a wider overview for finding your way, ground heights${t.hasArea ? ', and the weather forecast, obstacles and airspace' : ''}.</p>`;
+    ? `<p class="bad-note">${t.hasArea ? 'Too large. Zoom in and save it in parts.' : 'Zoom in or draw an area first.'}</p>`
+    : `<p class="small" title="Satellite imagery${extraLayers(t.bounds).length ? ', hillshade' : ''}, an overview, ground heights${t.hasArea ? ', forecast, obstacles and airspace' : ''}">Saves <b>${t.what}</b>${t.hasArea ? ' + margin' : ''}: maps, heights${t.hasArea ? ', site check' : ''}</p>`;
   $('btnOffSave').disabled = tooBig || zoomedOut || !!job;
   if (!$('offName').value) $('offName').value = defaultName();
 }
@@ -164,8 +164,8 @@ async function saveTiles(parts, onProgress, isCancelled, layer = LAYER) {
 
 async function saveArea() {
   if (job) return;
-  if (!navigator.onLine) return toast('You need signal to save an area. Do this before you head out.', 5000);
-  if (!('caches' in window)) return toast('This browser cannot save maps for offline use.', 5000);
+  if (!navigator.onLine) return toast('Needs signal. Save before you go.', 5000);
+  if (!('caches' in window)) return toast('This browser can\'t save maps offline.', 5000);
   const t = target();
   const maxZoom = +$('offZoom').value;
   if (!maxZoom) return;
@@ -182,36 +182,36 @@ async function saveArea() {
   const notes = [];
   let tiles = { total: 0, bytes: 0, failed: 0 };
   try {
-    msg.textContent = 'Saving map tiles…';
-    tiles = await saveTiles(parts, (n, total) => { bar.value = n / total * 0.8; msg.textContent = `Saving map tiles… ${n} of ${total}`; }, cancelled);
+    msg.textContent = 'Maps…';
+    tiles = await saveTiles(parts, (n, total) => { bar.value = n / total * 0.8; msg.textContent = `Maps ${n}/${total}`; }, cancelled);
     if (cancelled()) throw new Error('cancelled');
     if (tiles.failed) notes.push(`${tiles.failed} map tile${tiles.failed > 1 ? 's' : ''} could not be saved.`);
 
     const extras = [];
     for (const key of extraLayers(t.bounds)) {
       const xp = extraParts(key, parts), label = TILE_LAYERS[key].name;
-      msg.textContent = `Saving ${label}…`;
-      const r = await saveTiles(xp, (n, total) => { msg.textContent = `Saving ${label}… ${n} of ${total}`; }, cancelled, key);
+      msg.textContent = `${label}…`;
+      const r = await saveTiles(xp, (n, total) => { msg.textContent = `${label} ${n}/${total}`; }, cancelled, key);
       if (cancelled()) throw new Error('cancelled');
       if (r.failed) notes.push(`${label}: ${r.failed} tile${r.failed > 1 ? 's' : ''} could not be saved.`);
       tiles.bytes += r.bytes;
       extras.push({ layer: key, parts: xp, tiles: r.total - r.failed });
     }
 
-    msg.textContent = 'Saving ground heights…';
+    msg.textContent = 'Heights…';
     let elevOk = false, elevSource = null;
     try {
-      ({ source: elevSource } = await prefetchArea(bufferBounds(t.bounds, 300), (n, total) => { bar.value = 0.8 + 0.1 * n / total; msg.textContent = `Saving ground heights… ${n} of ${total}`; }));
+      ({ source: elevSource } = await prefetchArea(bufferBounds(t.bounds, 300), (n, total) => { bar.value = 0.8 + 0.1 * n / total; msg.textContent = `Heights ${n}/${total}`; }));
       elevOk = true;
     } catch (e) { notes.push('Ground heights: ' + e.message); }
     if (cancelled()) throw new Error('cancelled');
 
     let siteOk = null;
     if (t.hasArea) {
-      msg.textContent = 'Saving the site check (weather, obstacles, airspace)…';
+      msg.textContent = 'Site check…';
       const r = await siteCheckSave();
       siteOk = r.every(Boolean);
-      if (!siteOk) notes.push('Part of the site check could not be saved; open step 5 to see which.');
+      if (!siteOk) notes.push('Part of the site check failed; see Site.');
     }
     bar.value = 1;
 
@@ -219,9 +219,9 @@ async function saveArea() {
     await store.set('areas', area.id, area);
     msg.innerHTML = `<b>Saved “${esc(name)}”</b>: ${area.tiles} tiles (${fmtBytes(tiles.bytes)})${extras.length ? ', ' + extras.map(x => TILE_LAYERS[x.layer].name).join(', ') : ''}${elevOk ? `, ground heights (${SOURCES[elevSource].short})` : ''}${siteOk ? ', site check' : ''}.` +
       (notes.length ? `<br>${notes.map(esc).join('<br>')}` : '');
-    toast(`Saved “${name}” for offline use.`);
+    toast(`Saved “${name}”.`);
   } catch (e) {
-    msg.textContent = e.message === 'cancelled' ? 'Stopped. Tiles saved so far are kept and will be used.' : 'Saving failed: ' + e.message;
+    msg.textContent = e.message === 'cancelled' ? 'Stopped. Saved tiles are kept.' : 'Saving failed: ' + e.message;
   } finally {
     job = null;
     $('btnOffCancel').hidden = true;
@@ -292,12 +292,11 @@ export function initOffline() {
   registerWorker();
   renderBadge();
   window.addEventListener('online', () => { renderBadge(); toast('Back online.'); });
-  window.addEventListener('offline', () => { renderBadge(); toast('No signal: GridFly keeps working with what is saved on this device.', 5000); });
+  window.addEventListener('offline', () => { renderBadge(); toast('Offline. Using saved data.', 4000); });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; renderStatus(); });
   window.addEventListener('appinstalled', () => { installPrompt = null; toast('GridFly is installed.'); });
 
   $('btnOffline').onclick = () => toggle(true);
-  $('btnOfflineArea').onclick = () => toggle(true);
   $('netBadge').onclick = () => toggle(true);
   $('btnOfflineClose').onclick = () => toggle(false);
   $('offline').addEventListener('click', e => { if (e.target.id === 'offline' && !job) toggle(false); });

@@ -70,13 +70,13 @@ on('fit', fitTo);
 // ---------- Tools ----------
 
 const MODE_TEXT = {
-  draw: 'Click the map to add area corners',
-  rect: 'Drag a rectangle on the map, or click two opposite corners',
-  circle: 'Drag from the centre outwards, or click the centre then the edge',
-  line: 'Click points along the road, river or fence line',
-  center: 'Click the building you want to orbit',
-  add: 'Click the map to add waypoints',
-  home: 'Click the map where you will stand and take off',
+  draw: 'Tap to add corners',
+  rect: 'Drag a rectangle',
+  circle: 'Drag from the centre',
+  line: 'Tap points along the line',
+  center: 'Tap the building to orbit',
+  add: 'Tap to add waypoints',
+  home: 'Tap where you\'ll take off',
 };
 let anchor = null, drag = null, suppressClick = false;
 // What the shape tools (polygon / rectangle / circle) are drawing: the main area, another area or a keep-out zone.
@@ -86,7 +86,7 @@ const FOR_TEXT = { area: 'the new area', keepout: 'the keep-out zone' };
 const modeText = mode => {
   if (drawFor === 'main' || !SHAPE_MODES.includes(mode)) return MODE_TEXT[mode];
   const t = FOR_TEXT[drawFor];
-  return { draw: `Click the map to add corners of ${t}`, rect: `Drag a rectangle for ${t}, or click two opposite corners`, circle: `Drag from the centre outwards for ${t}, or click the centre then the edge` }[mode];
+  return { draw: `Tap to add corners of ${t}`, rect: `Drag a rectangle for ${t}`, circle: `Drag ${t} from the centre` }[mode];
 };
 
 // Extra areas and keep-outs that were started but never got three corners.
@@ -224,7 +224,7 @@ function syncShapePick() {
   const box = $('shapePick');
   if (!box) return;
   box.hidden = !pickFor;
-  $('shapePickText').textContent = pickFor === 'keepout' ? 'Draw the keep-out zone as:' : 'Draw the new area as:';
+  $('shapePickText').textContent = pickFor === 'keepout' ? 'Keep-out shape:' : 'New area shape:';
   box.querySelectorAll('[data-add-shape]').forEach(b => b.classList.toggle('active', state.mode === b.dataset.addShape && drawFor === pickFor));
   $('btnAddArea')?.classList.toggle('active', pickFor === 'area');
   $('btnAddKeepout')?.classList.toggle('active', pickFor === 'keepout');
@@ -378,7 +378,7 @@ export async function searchPlace(q) {
   const lq = q.toLowerCase();
   const saved = (await store.all('areas')).find(a => a.name.toLowerCase() === lq || (!navigator.onLine && a.name.toLowerCase().includes(lq)));
   if (saved) return map.fitBounds([[saved.bounds.s, saved.bounds.w], [saved.bounds.n, saved.bounds.e]], { maxZoom: 18 });
-  if (!navigator.onLine) return toast('No signal, so place search is not available. Type coordinates (lat, lon), the name of a saved area, or use "Use my location" (GPS works offline).', 7000);
+  if (!navigator.onLine) return toast('No signal. Type lat, lon or a saved area name, or use My location.', 6000);
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
     const [hit] = await r.json();
@@ -389,13 +389,13 @@ export async function searchPlace(q) {
 }
 
 export function locateMe() {
-  if (!navigator.geolocation) return toast('Your browser cannot share its location.');
+  if (!navigator.geolocation) return toast('Location not available in this browser.');
   toast('Finding your location…');
   navigator.geolocation.getCurrentPosition(pos => {
     state.userLoc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
     map.setView(ll(state.userLoc), 18);
     emit('render');
-  }, err => toast('Could not get your location: ' + err.message + '. You can type a place name instead.', 6000), { enableHighAccuracy: true, timeout: 15000 });
+  }, err => toast('Location failed: ' + err.message, 6000), { enableHighAccuracy: true, timeout: 15000 });
 }
 
 export function hullOfWaypoints() {

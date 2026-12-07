@@ -130,7 +130,7 @@ export async function newProject({ save = true } = {}) {
 
 async function openSaved(id) {
   const rec = await store.get('projects', id);
-  if (!rec) return toast('That project could not be found.');
+  if (!rec) return toast('Project not found.');
   try {
     if (id !== state.projectId) await autosave();
     await applyProject(projectFromJson(rec.json), { id: rec.id, name: rec.name });
@@ -151,7 +151,7 @@ async function renameProject(id, name) {
 
 async function deleteProject(id) {
   const rec = await store.get('projects', id);
-  if (!rec || !confirm(`Delete “${rec.name}” from this device? This cannot be undone. (Save a project file first if you want to keep a copy.)`)) return;
+  if (!rec || !confirm(`Delete “${rec.name}”? This can't be undone.`)) return;
   await store.del('projects', id);
   if (id === state.projectId) await newProject({ save: false });
   renderProjects();
@@ -164,9 +164,9 @@ async function renderProjects() {
   const cur = $('projCurrent');
   if (document.activeElement !== cur) cur.value = state.projectName || '';
   cur.disabled = !state.projectId;
-  cur.placeholder = state.projectId ? '' : 'Draw an area to start a project';
+  cur.placeholder = state.projectId ? '' : 'Draw an area to start';
   const box = $('projList');
-  if (!list.length) { box.innerHTML = '<p class="muted small">No projects yet. Everything you plan is kept here by itself.</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="muted small">No projects yet.</p>'; return; }
   box.innerHTML = list.map(r => {
     const s = r.summary || {};
     const bits = [s.goal, s.areaM2 ? fmtArea(s.areaM2) : '', s.waypoints ? `${s.waypoints} waypoints` : '',
@@ -207,7 +207,7 @@ export async function openProjectFile(file) {
     await autosave(); // the current project stays in My projects
     await applyProject(p, { name: p.generated?.projectName || file.name.replace(/(\.gridfly)?\.json$/i, '') });
     $('restoreNote').hidden = true;
-    toast('Project opened. It is also kept in My projects.');
+    toast('Opened.');
   } catch (e) { toast('Could not open project: ' + e.message, 7000); }
 }
 
@@ -249,7 +249,7 @@ export function initProject() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
   window.addEventListener('pagehide', autosave);
 
-  const fresh = () => newProject().then(() => { toggleProjects(false); toast('New project started. The previous one is kept in My projects.'); });
+  const fresh = () => newProject().then(() => { toggleProjects(false); toast('New project.'); });
   $('btnStartOver').onclick = fresh;
   $('btnRestoreStart').onclick = fresh;
   $('btnRestoreClose').onclick = () => { $('restoreNote').hidden = true; };
@@ -259,7 +259,6 @@ export function initProject() {
   $('projects').addEventListener('click', e => { if (e.target.id === 'projects') toggleProjects(false); });
   $('projCurrent').onchange = () => { if (state.projectId) renameProject(state.projectId, $('projCurrent').value); };
   $('btnSaveProject').onclick = saveProjectFile;
-  $('btnOpenProject').onclick = () => $('projectInput').click();
   $('projectInput').onchange = e => { if (e.target.files[0]) openProjectFile(e.target.files[0]); e.target.value = ''; };
 
   for (const [id, fn] of Object.entries(EXPORTS)) {

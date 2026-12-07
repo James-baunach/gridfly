@@ -25,9 +25,9 @@ function surveyPolygon() {
 export async function runPhotoCheck(fileList) {
   if (running) return toast('Already checking photos.');
   const files = [...fileList].filter(f => /\.jpe?g$/i.test(f.name));
-  if (!files.length) return toast('No JPEG photos found in that selection.');
+  if (!files.length) return toast('No JPEG photos found.');
   const polygon = surveyPolygon();
-  if (!polygon) return toast('Plan or draw the survey area first, so the photos can be compared with it.', 5000);
+  if (!polygon) return toast('Draw the area first.', 5000);
   running = true;
   const bar = $('photoBar');
   bar.hidden = false; bar.max = files.length; bar.value = 0;
@@ -96,7 +96,7 @@ async function reflyGaps(append) {
   if (!wps.length) return toast('The gaps are too small to plan a flight over.');
   const msg = append
     ? `Add ${wps.length} waypoints covering the gaps to the end of your current mission?`
-    : `Replace your current mission with a new one of ${wps.length} waypoints that covers only the gaps? (You can undo.)`;
+    : `Replace the mission with a ${wps.length}-point gap mission? (You can undo.)`;
   if (!confirm(msg)) return;
   pushUndo();
   state.waypoints = append ? state.waypoints.filter(w => !w.terrainPoint).concat(wps) : wps;
@@ -105,7 +105,7 @@ async function reflyGaps(append) {
   state.terrainStale = false;
   emit('render');
   if (s.terrain) await applyHeights(false);
-  toast(`${append ? 'Added' : 'Built'} a gap mission with ${wps.length} waypoints. Install it from step 6.`, 6000);
+  toast(`${append ? 'Added' : 'Built'} ${wps.length}-point gap mission. Install it next.`, 5000);
   emit('goStep', 6);
 }
 

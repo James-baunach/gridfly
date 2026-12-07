@@ -6,10 +6,10 @@ import { findWindows } from './sitecheck.js';
 import { fmtSmall } from './units.js';
 
 export const GOALS = {
-  grid: { title: 'Land / field (2D map)', text: 'A flat top-down map of land, a field or a site.', front: 75, side: 65 },
-  '3d': { title: 'Buildings & 3D model', text: 'Crossing passes so buildings and trees come out as a 3D model.', front: 80, side: 70, crosshatch: true },
-  orbit: { title: 'Single building orbit', text: 'Circles around one building or object, looking at it from all sides.', front: 80, side: 70 },
-  corridor: { title: 'Road / river / fence line', text: 'A strip of passes along a line you draw.', front: 75, side: 65 },
+  grid: { title: 'Map (2D)', text: 'Top-down map of land or a site', front: 75, side: 65 },
+  '3d': { title: '3D model', text: 'Buildings and trees, crosshatched', front: 80, side: 70, crosshatch: true },
+  orbit: { title: 'Orbit', text: 'Circle one building', front: 80, side: 70 },
+  corridor: { title: 'Corridor', text: 'Road, river or fence line', front: 75, side: 65 },
 };
 
 // Quality steps, quickest first. Low steps fly at the usual 400 ft ceiling with the least overlap a
@@ -71,10 +71,10 @@ export const autoMargin = metrics => Math.round(metrics.across / 2);
 export const recommendTimer = (count, perMission = 200) => count > 2 * perMission;
 
 export const CONTROLLERS = {
-  rc: 'DJI RC (no USB file access)',
+  rc: 'DJI RC',
   rc2: 'DJI RC 2 / RC Pro',
-  'rcn-android': 'RC-N1/N2/N3 + Android phone',
-  'rcn-ios': 'RC-N1/N2/N3 + iPhone',
+  'rcn-android': 'RC-N + Android',
+  'rcn-ios': 'RC-N + iPhone/iPad',
 };
 
 export const HELPER_CONTROLLERS = ['rc2', 'rcn-android'];
